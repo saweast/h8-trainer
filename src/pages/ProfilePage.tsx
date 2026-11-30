@@ -1,4 +1,4 @@
-import { ChevronRight, Lock, LogOut, Users } from 'lucide-react'
+import { ChevronRight, LayoutDashboard, Lock, LogOut } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -87,13 +87,13 @@ export function ProfilePage() {
 
       {isAdmin ? (
         <Link
-          to="/admin/users"
+          to="/admin"
           className="flex items-center gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-secondary/50"
         >
-          <Users className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+          <LayoutDashboard className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">{t('admin.usersTitle')}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t('admin.usersHint')}</p>
+            <p className="text-sm font-medium">{t('admin.overview.title')}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t('admin.overview.profileHint')}</p>
           </div>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </Link>

@@ -978,6 +978,29 @@ export type Database = {
           },
         ]
       }
+      user_activity_days: {
+        Row: {
+          day: string
+          user_id: string
+        }
+        Insert: {
+          day: string
+          user_id: string
+        }
+        Update: {
+          day?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_activity_days_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_comments: {
         Row: {
           author_id: string
@@ -1379,6 +1402,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_activity_series: {
+        Args: { p_days?: number; p_tz?: string }
+        Returns: {
+          day: string
+          opened_d: number
+          opened_m: number
+          opened_w: number
+          trained_d: number
+          trained_m: number
+          trained_w: number
+          users_new: number
+          users_total: number
+          workouts_self: number
+          workouts_with_trainer: number
+        }[]
+      }
       admin_athlete_workouts: {
         Args: { p_athlete: string; p_limit?: number }
         Returns: {
@@ -1391,6 +1430,27 @@ export type Database = {
           title: string
           volume_kg: number
         }[]
+      }
+      admin_live_workouts: {
+        Args: never
+        Returns: {
+          athlete_avatar_url: string
+          athlete_id: string
+          athlete_name: string
+          done_sets: number
+          exercise_count: number
+          group_id: string
+          id: string
+          last_activity_at: string
+          started_at: string
+          title: string
+          trainer_id: string
+          trainer_name: string
+        }[]
+      }
+      admin_overview: {
+        Args: { p_days?: number; p_tz?: string }
+        Returns: Json
       }
       admin_set_can_be_trainer: {
         Args: { p_allowed: boolean; p_user: string }
@@ -1569,6 +1629,7 @@ export type Database = {
         }
         Returns: string
       }
+      touch_activity: { Args: { p_tz?: string }; Returns: undefined }
       trainer_clients_overview: {
         Args: never
         Returns: {

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { WorkoutSummary } from '@/features/workout/api'
+import type { ActivityDay, AdminPeriod } from '@/lib/adminSeries'
+import { browserTimeZone } from '@/lib/dates'
 import { supabase } from '@/lib/supabase'
 
 // All admin reads go through security-definer RPCs that check `is_admin` in the database.
@@ -203,6 +205,143 @@ export function useAdminWorkout(workoutId: string | undefined, enabled = true) {
           })),
         })),
       }
+    },
+  })
+}
+
+// Overview ------------------------------------------------------------------------------------
+
+export interface AdminOverview {
+  from: string
+  to: string
+  usersTotal: number
+  usersNew: number
+  usersNewPrev: number
+  trainers: number
+  clients: number
+  clientsOffline: number
+  workouts: number
+  workoutsWithTrainer: number
+  workoutsPrev: number
+  trained: number
+  trainedPrev: number
+  opened: number
+  openedPrev: number
+  live: number
+  /** First day app opens were recorded; null before anyone opened the app with tracking on. */
+  trackingSince: string | null
+}
+
+interface AdminOverviewJson {
+  from: string
+  to: string
+  users_total: number
+  users_new: number
+  users_new_prev: number
+  trainers: number
+  clients: number
+  clients_offline: number
+  workouts: number
+  workouts_with_trainer: number
+  workouts_prev: number
+  trained: number
+  trained_prev: number
+  opened: number
+  opened_prev: number
+  live: number
+  tracking_since: string | null
+}
+
+export function useAdminOverview(period: AdminPeriod) {
+  return useQuery({
+    queryKey: ['admin', 'overview', period],
+    enabled: Boolean(supabase),
+    refetchInterval: 60_000,
+    queryFn: async (): Promise<AdminOverview> => {
+      const { data, error } = await supabase!.rpc('admin_overview', { p_days: period, p_tz: browserTimeZone() })
+      if (error) throw error
+      const o = data as unknown as AdminOverviewJson
+      return {
+        from: o.from,
+        to: o.to,
+        usersTotal: o.users_total,
+        usersNew: o.users_new,
+        usersNewPrev: o.users_new_prev,
+        trainers: o.trainers,
+        clients: o.clients,
+        clientsOffline: o.clients_offline,
+        workouts: o.workouts,
+        workoutsWithTrainer: o.workouts_with_trainer,
+        workoutsPrev: o.workouts_prev,
+        trained: o.trained,
+        trainedPrev: o.trained_prev,
+        opened: o.opened,
+        openedPrev: o.opened_prev,
+        live: o.live,
+        trackingSince: o.tracking_since,
+      }
+    },
+  })
+}
+
+export function useAdminActivitySeries(period: AdminPeriod) {
+  return useQuery({
+    queryKey: ['admin', 'activity-series', period],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<ActivityDay[]> => {
+      const { data, error } = await supabase!.rpc('admin_activity_series', { p_days: period, p_tz: browserTimeZone() })
+      if (error) throw error
+      return data.map((r) => ({
+        day: r.day,
+        usersTotal: r.users_total,
+        usersNew: r.users_new,
+        workoutsSelf: r.workouts_self,
+        workoutsWithTrainer: r.workouts_with_trainer,
+        trained: { d: r.trained_d, w: r.trained_w, m: r.trained_m },
+        opened: { d: r.opened_d ?? null, w: r.opened_w ?? null, m: r.opened_m ?? null },
+      }))
+    },
+  })
+}
+
+export interface AdminLiveWorkout {
+  id: string
+  title: string
+  startedAt: string
+  lastActivityAt: string
+  athleteId: string
+  athleteName: string
+  athleteAvatarUrl: string | null
+  /** Set when a trainer (not the athlete's own account) is running the session. */
+  trainerId: string | null
+  trainerName: string | null
+  groupId: string | null
+  exerciseCount: number
+  doneSets: number
+}
+
+export function useAdminLiveWorkouts() {
+  return useQuery({
+    queryKey: ['admin', 'live-workouts'],
+    enabled: Boolean(supabase),
+    refetchInterval: 30_000,
+    queryFn: async (): Promise<AdminLiveWorkout[]> => {
+      const { data, error } = await supabase!.rpc('admin_live_workouts')
+      if (error) throw error
+      return data.map((r) => ({
+        id: r.id,
+        title: r.title ?? '',
+        startedAt: r.started_at,
+        lastActivityAt: r.last_activity_at,
+        athleteId: r.athlete_id,
+        athleteName: r.athlete_name,
+        athleteAvatarUrl: r.athlete_avatar_url ?? null,
+        trainerId: r.trainer_id ?? null,
+        trainerName: r.trainer_name ?? null,
+        groupId: r.group_id ?? null,
+        exerciseCount: r.exercise_count,
+        doneSets: r.done_sets,
+      }))
     },
   })
 }

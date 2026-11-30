@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authRedirectUrl, isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { AuthContext, type AuthContextValue, type AuthUser } from './authContext'
+import { useActivityPing } from './useActivityPing'
 
 const DEMO_KEY = 'h8.demo'
 
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(isSupabaseConfigured)
   const [demo, setDemo] = useState(() => !isSupabaseConfigured && readDemoFlag())
+  useActivityPing(session?.user.id ?? null)
 
   useEffect(() => {
     if (!supabase) return

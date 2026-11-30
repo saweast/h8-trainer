@@ -23,3 +23,12 @@ export function relativeDay(date: Date, today: Date, lang: Language, words: { to
 function startOfDayMs(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 }
+
+/** The browser's IANA time zone ("Europe/Kyiv"), so the database counts days on the user's calendar. */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}

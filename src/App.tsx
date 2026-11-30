@@ -33,6 +33,9 @@ const ProgramEditorPage = lazy(() =>
 const BodyPage = lazy(() => import('@/features/body/BodyPage').then((m) => ({ default: m.BodyPage })))
 const ClientPage = lazy(() => import('@/features/trainer/ClientPage').then((m) => ({ default: m.ClientPage })))
 const InvitePage = lazy(() => import('@/features/trainer/InvitePage').then((m) => ({ default: m.InvitePage })))
+const AdminOverviewPage = lazy(() =>
+  import('@/features/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })),
+)
 const AdminUsersPage = lazy(() => import('@/features/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })))
 const AdminTrainerPage = lazy(() => import('@/features/admin/AdminTrainerPage').then((m) => ({ default: m.AdminTrainerPage })))
 const AdminAthletePage = lazy(() => import('@/features/admin/AdminAthletePage').then((m) => ({ default: m.AdminAthletePage })))
@@ -76,6 +79,7 @@ export default function App() {
                     <Route path="body" element={<BodyPage />} />
                     <Route path="invite/:code" element={<InvitePage />} />
                     <Route path="admin" element={<RequireAdmin />}>
+                      <Route index element={<AdminOverviewPage />} />
                       <Route path="users" element={<AdminUsersPage />} />
                       <Route path="users/:userId" element={<AdminTrainerPage />} />
                       <Route path="users/:userId/clients/:athleteId" element={<AdminAthletePage />} />
