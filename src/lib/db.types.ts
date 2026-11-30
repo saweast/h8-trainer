@@ -14,6 +14,41 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_actions: {
+        Row: {
+          action: string
+          admin_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          target_id: string | null
+        }
+        Insert: {
+          action: string
+          admin_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          target_id?: string | null
+        }
+        Update: {
+          action?: string
+          admin_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          target_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_actions_admin_id_fkey"
+            columns: ["admin_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assignments: {
         Row: {
           assigned_at: string
@@ -1402,6 +1437,18 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_actions_log: {
+        Args: { p_limit?: number }
+        Returns: {
+          action: string
+          admin_name: string
+          created_at: string
+          details: Json
+          id: string
+          target_id: string
+          target_name: string
+        }[]
+      }
       admin_activity_series: {
         Args: { p_days?: number; p_tz?: string }
         Returns: {
@@ -1450,6 +1497,26 @@ export type Database = {
           owner_name: string
         }[]
       }
+      admin_custom_exercises: {
+        Args: never
+        Returns: {
+          archived: boolean
+          athletes: number
+          created_at: string
+          equipment: Database["public"]["Enums"]["equipment_type"]
+          has_guide: boolean
+          id: string
+          muscle_group: Database["public"]["Enums"]["muscle_group"]
+          name: string
+          owner_avatar_url: string
+          owner_id: string
+          owner_name: string
+          plan_rows: number
+          templates: number
+          workouts: number
+        }[]
+      }
+      admin_data_quality: { Args: never; Returns: Json }
       admin_exercise_stats: {
         Args: { p_days?: number; p_tz?: string }
         Returns: {
@@ -1481,6 +1548,10 @@ export type Database = {
           trainer_id: string
           trainer_name: string
         }[]
+      }
+      admin_merge_exercise: {
+        Args: { p_source: string; p_target_slug: string }
+        Returns: Json
       }
       admin_overview: {
         Args: { p_days?: number; p_tz?: string }

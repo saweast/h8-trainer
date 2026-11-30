@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Equipment, MuscleGroup } from '@/data/exercises'
 import type { WorkoutSummary } from '@/features/workout/api'
 import type { CohortCell } from '@/lib/adminAnalytics'
 import type { ActivityDay, AdminPeriod } from '@/lib/adminSeries'
@@ -82,6 +83,7 @@ export function useSetCanBeTrainer() {
     },
     onSettled: (_data, _error, { userId }) => {
       void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] })
       void queryClient.invalidateQueries({ queryKey: userKey(userId) })
       // The admin may have changed their own permission.
       void queryClient.invalidateQueries({ queryKey: ['profile', userId] })
@@ -642,6 +644,148 @@ export function useAdminExerciseStats(period: AdminPeriod) {
         sets: r.sets,
         workoutsAllTime: r.workouts_all_time,
       }))
+    },
+  })
+}
+
+// Moderation ----------------------------------------------------------------------------------
+
+export interface AdminCustomExercise {
+  id: string
+  name: string
+  muscleGroup: MuscleGroup
+  equipment: Equipment
+  ownerId: string
+  ownerName: string
+  ownerAvatarUrl: string | null
+  createdAt: string
+  archived: boolean
+  hasGuide: boolean
+  workouts: number
+  athletes: number
+  templates: number
+  planRows: number
+}
+
+const customExercisesKey = ['admin', 'custom-exercises'] as const
+
+export function useAdminCustomExercises() {
+  return useQuery({
+    queryKey: customExercisesKey,
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<AdminCustomExercise[]> => {
+      const { data, error } = await supabase!.rpc('admin_custom_exercises')
+      if (error) throw error
+      return data.map((r) => ({
+        id: r.id,
+        name: r.name,
+        muscleGroup: r.muscle_group,
+        equipment: r.equipment,
+        ownerId: r.owner_id,
+        ownerName: r.owner_name ?? '',
+        ownerAvatarUrl: r.owner_avatar_url ?? null,
+        createdAt: r.created_at,
+        archived: r.archived,
+        hasGuide: r.has_guide,
+        workouts: r.workouts,
+        athletes: r.athletes,
+        templates: r.templates,
+        planRows: r.plan_rows,
+      }))
+    },
+  })
+}
+
+export interface MergeResult {
+  workout_exercises: number
+  template_exercises: number
+  plan_rows: number
+  client_notes: number
+  settings: number
+}
+
+/** Moves every use of a custom exercise onto a catalog exercise and deletes the custom one. */
+export function useMergeExercise() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ sourceId, targetSlug }: { sourceId: string; targetSlug: string }): Promise<MergeResult> => {
+      const { data, error } = await supabase!.rpc('admin_merge_exercise', { p_source: sourceId, p_target_slug: targetSlug })
+      if (error) throw error
+      return data as unknown as MergeResult
+    },
+    onSuccess: (_result, { sourceId }) => {
+      queryClient.setQueryData<AdminCustomExercise[]>(customExercisesKey, (old) => old?.filter((e) => e.id !== sourceId))
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: customExercisesKey })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'content'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'exercise-stats'] })
+    },
+  })
+}
+
+export interface AdminAction {
+  id: string
+  adminName: string
+  action: 'merge_exercise' | 'set_can_be_trainer'
+  targetId: string | null
+  targetName: string | null
+  details: Record<string, unknown>
+  createdAt: string
+}
+
+export function useAdminActions(limit = 30) {
+  return useQuery({
+    queryKey: ['admin', 'actions', limit],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<AdminAction[]> => {
+      const { data, error } = await supabase!.rpc('admin_actions_log', { p_limit: limit })
+      if (error) throw error
+      return data.map((r) => ({
+        id: r.id,
+        adminName: r.admin_name ?? '',
+        action: r.action as AdminAction['action'],
+        targetId: r.target_id ?? null,
+        targetName: r.target_name ?? null,
+        details: (r.details ?? {}) as Record<string, unknown>,
+        createdAt: r.created_at,
+      }))
+    },
+  })
+}
+
+export interface DataQuality {
+  stuck: { id: string; title: string; started_at: string; last_activity_at: string; athlete_name: string; trainer_name: string | null; done_sets: number }[]
+  empty: { id: string; title: string; started_at: string; athlete_name: string; charged: boolean }[]
+  outliers: {
+    set_id: string
+    workout_id: string
+    started_at: string
+    athlete_name: string
+    slug: string | null
+    exercise_name: string
+    weight_kg: number | string
+    reps: number
+    prev_best: number | string | null
+    reason: 'heavy' | 'reps' | 'jump'
+  }[]
+  similar_clients: {
+    trainer_id: string
+    trainer_name: string
+    name: string
+    clients: { athlete_id: string; name: string; has_account: boolean }[]
+  }[]
+}
+
+export function useAdminDataQuality() {
+  return useQuery({
+    queryKey: ['admin', 'data-quality'],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<DataQuality> => {
+      const { data, error } = await supabase!.rpc('admin_data_quality')
+      if (error) throw error
+      return data as unknown as DataQuality
     },
   })
 }

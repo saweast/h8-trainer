@@ -1,5 +1,18 @@
 import { format } from 'date-fns'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Download, Dumbbell, FileStack, Radio, Trophy, UserCheck, Users } from 'lucide-react'
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChevronRight,
+  Download,
+  Dumbbell,
+  FileStack,
+  GitMerge,
+  Radio,
+  ShieldCheck,
+  Trophy,
+  UserCheck,
+  Users,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -227,6 +240,8 @@ export function AdminOverviewPage() {
         <NavRow to="/admin/trainers" icon={Trophy} title={t('admin.trainers.title')} hint={t('admin.trainers.hint')} />
         <NavRow to="/admin/exercises" icon={Dumbbell} title={t('admin.exercises.title')} hint={t('admin.exercises.hint')} />
         <NavRow to="/admin/content" icon={FileStack} title={t('admin.content.title')} hint={t('admin.content.hint')} />
+        <NavRow to="/admin/moderation" icon={GitMerge} title={t('admin.moderation.title')} hint={t('admin.moderation.hint')} />
+        <NavRow to="/admin/quality" icon={ShieldCheck} title={t('admin.quality.title')} hint={t('admin.quality.hint')} />
       </nav>
 
       <ExportCard period={period} />
