@@ -1,29 +1,69 @@
-import { ChevronRight, Search, Users } from 'lucide-react'
-import { useState } from 'react'
+import { format } from 'date-fns'
+import { ArrowUpDown, ChevronRight, Download, Search, Users } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { Chip } from '@/components/common/Chip'
 import { EmptyState } from '@/components/common/EmptyState'
 import { UserAvatar } from '@/components/common/UserAvatar'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { useAdminUsers, useSetCanBeTrainer } from './api'
+import { matchesFilter, sortUsers, type UserFilter, type UserSort } from '@/lib/adminUsers'
+import { downloadCsv } from '@/lib/csv'
+import { useAdminUsers, useSetCanBeTrainer, type AdminUser } from './api'
 import { BackHeader } from './BackHeader'
+import { usersCsv } from './csvExports'
+import { useLastActiveLabel } from './lastActive'
 import { RoleBadges } from './RoleBadges'
 
-/** Every registered user; the admin decides who may become a trainer. */
+const FILTERS: UserFilter[] = ['all', 'trainers', 'new', 'inactive']
+const SORTS: UserSort[] = ['active', 'newest', 'workouts', 'name']
+
+/** Every registered user: search, filters, sorting, CSV; the admin decides who may become a trainer. */
 export function AdminUsersPage() {
   const { t } = useTranslation()
   const { data: users, isPending, isError } = useAdminUsers()
   const setCanBeTrainer = useSetCanBeTrainer()
+  const lastActive = useLastActiveLabel()
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<UserFilter>('all')
+  const [sort, setSort] = useState<UserSort>('active')
+  const [now] = useState(() => Date.now())
+
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map((f) => [f, (users ?? []).filter((u) => matchesFilter(u, f, now)).length])),
+    [users, now],
+  ) as Record<UserFilter, number>
 
   const q = query.trim().toLocaleLowerCase('uk')
-  const shown = (users ?? []).filter((u) => !q || u.displayName.toLocaleLowerCase('uk').includes(q))
+  const shown = sortUsers(
+    (users ?? []).filter((u) => matchesFilter(u, filter, now) && (!q || u.displayName.toLocaleLowerCase('uk').includes(q))),
+    sort,
+  )
 
   const toggle = (userId: string, allowed: boolean) =>
     setCanBeTrainer.mutate({ userId, allowed }, { onError: () => toast.error(t('profile.saveError')) })
+
+  const exportCsv = () => downloadCsv(`h8-users-${format(new Date(), 'yyyy-MM-dd')}.csv`, usersCsv(shown, t))
+
+  const counters = (u: AdminUser) =>
+    [
+      t('admin.workoutsCount', { count: u.workoutsCount }),
+      u.sessionsCount ? t('admin.users.sessionsCount', { count: u.sessionsCount }) : null,
+      u.clientsCount ? t('admin.clientsCount', { count: u.clientsCount }) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   return (
     <div className="flex flex-col gap-3">
@@ -32,6 +72,17 @@ export function AdminUsersPage() {
           <h1 className="font-heading truncate text-lg leading-tight">{t('admin.usersTitle')}</h1>
           {users ? <p className="text-xs text-muted-foreground">{t('admin.usersCount', { count: users.length })}</p> : null}
         </div>
+        <Button
+          variant="ghost"
+          size="icon-touch"
+          className="-mr-2"
+          onClick={exportCsv}
+          disabled={!users || shown.length === 0}
+          aria-label={t('admin.users.exportCsv')}
+          title={t('admin.users.exportCsv')}
+        >
+          <Download />
+        </Button>
       </BackHeader>
 
       <div className="relative">
@@ -46,6 +97,33 @@ export function AdminUsersPage() {
         />
       </div>
 
+      <div className="flex items-center gap-2">
+        <div className="-ml-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto pl-4 [scrollbar-width:none]" role="group" aria-label={t('admin.users.filter')}>
+          {FILTERS.map((f) => (
+            <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>
+              {t(`admin.users.filter_${f}`)}
+              {users ? <span className="tabular opacity-60">{counts[f]}</span> : null}
+            </Chip>
+          ))}
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="secondary" size="icon-lg" className="shrink-0 rounded-full" aria-label={t('admin.users.sort')}>
+              <ArrowUpDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup value={sort} onValueChange={(v) => setSort(v as UserSort)}>
+              {SORTS.map((s) => (
+                <DropdownMenuRadioItem key={s} value={s}>
+                  {t(`admin.users.sort_${s}`)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
       {isPending ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-16 rounded-2xl" />
@@ -58,7 +136,9 @@ export function AdminUsersPage() {
         <p className="py-6 text-center text-sm text-muted-foreground">{t('admin.noResults')}</p>
       ) : (
         <>
-          <p className="px-1 text-xs text-muted-foreground">{t('admin.canBeTrainerHint')}</p>
+          <p className="px-1 text-xs text-muted-foreground">
+            {t('admin.users.sortedBy', { sort: t(`admin.users.sort_${sort}`) })} · {t('admin.users.switchHint')}
+          </p>
           <ul className="divide-y rounded-2xl border bg-card">
             {shown.map((u) => (
               <li key={u.id} className="flex min-h-16 items-center gap-2 pr-4">
@@ -72,9 +152,8 @@ export function AdminUsersPage() {
                       <span className="truncate">{u.displayName || '—'}</span>
                       <RoleBadges isAdmin={u.isAdmin} isTrainer={u.isTrainer} />
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {u.clientsCount ? t('admin.clientsCount', { count: u.clientsCount }) : t('admin.noClients')}
-                    </p>
+                    <p className="truncate text-xs text-muted-foreground">{counters(u)}</p>
+                    <p className="truncate text-xs text-muted-foreground">{lastActive(u, now)}</p>
                   </div>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>

@@ -1,19 +1,29 @@
 import { format } from 'date-fns'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Radio, Users } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Download, FileStack, Radio, Users } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/common/PageHeader'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { UserAvatar } from '@/components/common/UserAvatar'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNow } from '@/features/workout/useNow'
 import { currentLanguage } from '@/i18n'
 import { ADMIN_PERIODS, bucketSizeFor, parseDay, periodDelta, type AdminPeriod } from '@/lib/adminSeries'
+import { downloadCsv } from '@/lib/csv'
 import { dateLocale } from '@/lib/dates'
 import { cn } from '@/lib/utils'
-import { useAdminActivitySeries, useAdminLiveWorkouts, useAdminOverview, type AdminLiveWorkout } from './api'
+import {
+  fetchAdminWorkoutsExport,
+  useAdminActivitySeries,
+  useAdminLiveWorkouts,
+  useAdminOverview,
+  type AdminLiveWorkout,
+} from './api'
+import { workoutsCsv } from './csvExports'
 import { ActiveUsersChart, UsersChart, WorkoutsChart } from './OverviewCharts'
 
 /** A live workout with no change for this long is probably forgotten (it closes itself at 30). */
@@ -211,18 +221,59 @@ export function AdminOverviewPage() {
         </>
       )}
 
-      <Link
-        to="/admin/users"
-        className="flex items-center gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-secondary/50"
-      >
-        <Users className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">{t('admin.usersTitle')}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t('admin.usersHint')}</p>
-        </div>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      </Link>
+      <nav className="flex flex-col divide-y rounded-2xl border bg-card" aria-label={t('admin.overview.sections')}>
+        <NavRow to="/admin/users" icon={Users} title={t('admin.usersTitle')} hint={t('admin.usersHint')} />
+        <NavRow to="/admin/content" icon={FileStack} title={t('admin.content.title')} hint={t('admin.content.hint')} />
+      </nav>
+
+      <ExportCard period={period} />
     </div>
+  )
+}
+
+function NavRow({ to, icon: Icon, title, hint }: { to: string; icon: typeof Users; title: string; hint: string }) {
+  return (
+    <Link to={to} className="flex items-center gap-3 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-secondary/50">
+      <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+      </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
+  )
+}
+
+/** Downloads the period's finished workouts as CSV (users are exported from the users page). */
+function ExportCard({ period }: { period: AdminPeriod }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+
+  const exportWorkouts = async () => {
+    setBusy(true)
+    try {
+      const workouts = await fetchAdminWorkoutsExport(period)
+      downloadCsv(`h8-workouts-${period}d-${format(new Date(), 'yyyy-MM-dd')}.csv`, workoutsCsv(workouts, t))
+    } catch {
+      toast.error(t('admin.loadError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4" aria-labelledby="admin-export">
+      <div>
+        <h2 id="admin-export" className="text-[15px] font-medium">
+          {t('admin.export.title')}
+        </h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t('admin.export.hint')}</p>
+      </div>
+      <Button variant="secondary" size="touch" onClick={() => void exportWorkouts()} disabled={busy}>
+        <Download aria-hidden />
+        {t('admin.export.workouts', { period: t(`admin.overview.period${period}`).toLocaleLowerCase(currentLanguage()) })}
+      </Button>
+    </section>
   )
 }
 

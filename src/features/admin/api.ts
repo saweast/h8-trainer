@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { WorkoutSummary } from '@/features/workout/api'
 import type { ActivityDay, AdminPeriod } from '@/lib/adminSeries'
 import { browserTimeZone } from '@/lib/dates'
@@ -15,9 +15,18 @@ export interface AdminUser {
   isTrainer: boolean
   createdAt: string
   clientsCount: number
+  /** Own finished workouts, whoever logged them */
+  workoutsCount: number
+  /** Finished workouts this user logged for others (trainer sessions) */
+  sessionsCount: number
+  /** Last own workout or session */
+  lastWorkoutAt: string | null
+  /** Last local day the app was opened, "YYYY-MM-DD" */
+  lastOpenedOn: string | null
 }
 
 const usersKey = ['admin', 'users'] as const
+const userKey = (userId: string) => ['admin', 'user', userId] as const
 
 export function useAdminUsers(enabled = true) {
   return useQuery({
@@ -35,6 +44,10 @@ export function useAdminUsers(enabled = true) {
         isTrainer: r.is_trainer,
         createdAt: r.created_at,
         clientsCount: r.clients_count,
+        workoutsCount: r.workouts_count,
+        sessionsCount: r.sessions_count,
+        lastWorkoutAt: r.last_workout_at ?? null,
+        lastOpenedOn: r.last_opened_on ?? null,
       }))
     },
   })
@@ -51,17 +64,24 @@ export function useSetCanBeTrainer() {
     // Optimistic: the switch flips immediately, rolls back on error.
     onMutate: async ({ userId, allowed }) => {
       await queryClient.cancelQueries({ queryKey: usersKey })
+      await queryClient.cancelQueries({ queryKey: userKey(userId) })
       const previous = queryClient.getQueryData<AdminUser[]>(usersKey)
+      const previousUser = queryClient.getQueryData<AdminUserDetail | null>(userKey(userId))
       queryClient.setQueryData<AdminUser[]>(usersKey, (old) =>
         old?.map((u) => (u.id === userId ? { ...u, canBeTrainer: allowed, isTrainer: u.isTrainer && allowed } : u)),
       )
-      return { previous }
+      queryClient.setQueryData<AdminUserDetail | null>(userKey(userId), (old) =>
+        old ? { ...old, canBeTrainer: allowed, isTrainer: old.isTrainer && allowed } : old,
+      )
+      return { previous, previousUser }
     },
-    onError: (_error, _input, context) => {
+    onError: (_error, { userId }, context) => {
       if (context?.previous) queryClient.setQueryData(usersKey, context.previous)
+      if (context?.previousUser) queryClient.setQueryData(userKey(userId), context.previousUser)
     },
     onSettled: (_data, _error, { userId }) => {
       void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: userKey(userId) })
       // The admin may have changed their own permission.
       void queryClient.invalidateQueries({ queryKey: ['profile', userId] })
     },
@@ -344,4 +364,188 @@ export function useAdminLiveWorkouts() {
       }))
     },
   })
+}
+
+// One user ------------------------------------------------------------------------------------
+
+export interface AdminUserDetail {
+  id: string
+  displayName: string
+  avatarUrl: string | null
+  isAdmin: boolean
+  canBeTrainer: boolean
+  isTrainer: boolean
+  locale: string
+  createdAt: string
+  athleteId: string | null
+  workoutsCount: number
+  workoutsWithTrainer: number
+  sessionsCount: number
+  lastWorkoutAt: string | null
+  lastOpenedOn: string | null
+  openedDays30: number
+  clientsCount: number
+  trainers: { id: string; displayName: string }[]
+  customExercises: number
+  templates: number
+  programs: number
+  planTemplates: number
+  clientPlans: number
+}
+
+interface AdminUserJson {
+  id: string
+  display_name: string
+  avatar_url: string | null
+  is_admin: boolean
+  can_be_trainer: boolean
+  is_trainer: boolean
+  locale: string
+  created_at: string
+  athlete_id: string | null
+  workouts_count: number
+  workouts_with_trainer: number
+  sessions_count: number
+  last_workout_at: string | null
+  last_opened_on: string | null
+  opened_days_30: number
+  clients_count: number
+  trainers: { id: string; display_name: string }[]
+  custom_exercises: number
+  templates: number
+  programs: number
+  plan_templates: number
+  client_plans: number
+}
+
+export function useAdminUser(userId: string | undefined) {
+  return useQuery({
+    queryKey: userKey(userId ?? ''),
+    enabled: Boolean(supabase && userId),
+    queryFn: async (): Promise<AdminUserDetail | null> => {
+      const { data, error } = await supabase!.rpc('admin_user', { p_user: userId! })
+      if (error) throw error
+      if (!data) return null
+      const u = data as unknown as AdminUserJson
+      return {
+        id: u.id,
+        displayName: u.display_name,
+        avatarUrl: u.avatar_url,
+        isAdmin: u.is_admin,
+        canBeTrainer: u.can_be_trainer,
+        isTrainer: u.is_trainer,
+        locale: u.locale,
+        createdAt: u.created_at,
+        athleteId: u.athlete_id,
+        workoutsCount: u.workouts_count,
+        workoutsWithTrainer: u.workouts_with_trainer,
+        sessionsCount: u.sessions_count,
+        lastWorkoutAt: u.last_workout_at,
+        lastOpenedOn: u.last_opened_on,
+        openedDays30: u.opened_days_30,
+        clientsCount: u.clients_count,
+        trainers: u.trainers.map((t) => ({ id: t.id, displayName: t.display_name })),
+        customExercises: u.custom_exercises,
+        templates: u.templates,
+        programs: u.programs,
+        planTemplates: u.plan_templates,
+        clientPlans: u.client_plans,
+      }
+    },
+  })
+}
+
+// Content feed --------------------------------------------------------------------------------
+
+export type ContentKind = 'exercise' | 'template' | 'program' | 'plan'
+
+export interface AdminContentItem {
+  kind: ContentKind
+  id: string
+  name: string
+  ownerId: string
+  ownerName: string
+  ownerAvatarUrl: string | null
+  createdAt: string
+  info: {
+    muscle_group?: string
+    equipment?: string
+    archived?: boolean
+    uses?: number
+    exercises?: number
+    templates?: number
+    weeks?: number
+    days?: number
+    athlete_name?: string | null
+  }
+}
+
+const CONTENT_PAGE = 50
+
+export function useAdminContent(kind: ContentKind | null, ownerId: string | null) {
+  return useInfiniteQuery({
+    queryKey: ['admin', 'content', kind, ownerId],
+    enabled: Boolean(supabase),
+    initialPageParam: null as { before: string; beforeId: string } | null,
+    queryFn: async ({ pageParam }): Promise<AdminContentItem[]> => {
+      const { data, error } = await supabase!.rpc('admin_content', {
+        p_kind: kind ?? undefined,
+        p_owner: ownerId ?? undefined,
+        p_before: pageParam?.before,
+        p_before_id: pageParam?.beforeId,
+        p_limit: CONTENT_PAGE,
+      })
+      if (error) throw error
+      return data.map((r) => ({
+        kind: r.kind as ContentKind,
+        id: r.id,
+        name: r.name,
+        ownerId: r.owner_id,
+        ownerName: r.owner_name ?? '',
+        ownerAvatarUrl: r.owner_avatar_url ?? null,
+        createdAt: r.created_at,
+        info: (r.info ?? {}) as AdminContentItem['info'],
+      }))
+    },
+    getNextPageParam: (last) => {
+      if (last.length < CONTENT_PAGE) return null
+      const tail = last[last.length - 1]
+      return { before: tail.createdAt, beforeId: tail.id }
+    },
+  })
+}
+
+// CSV export ----------------------------------------------------------------------------------
+
+export interface AdminExportWorkout {
+  day: string
+  startedAt: string
+  finishedAt: string
+  athleteName: string
+  athleteHasAccount: boolean
+  trainerName: string | null
+  title: string
+  isGroup: boolean
+  exerciseCount: number
+  setCount: number
+  volumeKg: number
+}
+
+/** Finished workouts of the last `period` days, oldest first (one-off fetch for a download). */
+export async function fetchAdminWorkoutsExport(period: AdminPeriod): Promise<AdminExportWorkout[]> {
+  const { data, error } = await supabase!.rpc('admin_workouts_export', { p_days: period, p_tz: browserTimeZone() })
+  if (error) throw error
+  return data.map((r) => ({
+    day: r.day,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
+    athleteName: r.athlete_name,
+    athleteHasAccount: r.athlete_has_account,
+    trainerName: r.trainer_name ?? null,
+    title: r.title ?? '',
+    isGroup: r.is_group,
+    exerciseCount: r.exercise_count ?? 0,
+    setCount: r.set_count ?? 0,
+    volumeKg: Number(r.volume_kg ?? 0),
+  }))
 }
