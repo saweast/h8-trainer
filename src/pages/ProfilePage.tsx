@@ -1,4 +1,4 @@
-import { ChevronRight, LayoutDashboard, Lock, LogOut } from 'lucide-react'
+import { ChevronRight, Download, LayoutDashboard, Lock, LogOut } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -7,7 +7,9 @@ import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAuth } from '@/features/auth/authContext'
+import { useDataExport } from '@/features/export/useDataExport'
 import { useMode } from '@/features/mode/modeContext'
 import { currentLanguage, type Language } from '@/i18n'
 
@@ -19,6 +21,8 @@ export function ProfilePage() {
   const { isTrainer, canBeTrainer, isAdmin, setIsTrainer, setMode } = useMode()
   const { theme = 'dark', setTheme } = useTheme()
   const navigate = useNavigate()
+  const { data: athleteId } = useMyAthleteId()
+  const dataExport = useDataExport({ athleteId, athleteUserId: user?.id ?? null, who: user?.displayName ?? '' })
 
   const toggleTrainer = (value: boolean) => {
     setIsTrainer(value)
@@ -84,6 +88,33 @@ export function ProfilePage() {
           </div>
         </div>
       )}
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-xs font-medium text-muted-foreground">{t('export.myData')}</h2>
+        <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+          <p className="text-xs text-muted-foreground">{t('export.myDataHint')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              size="touch"
+              onClick={dataExport.exportWorkouts}
+              disabled={!dataExport.available || dataExport.busy !== null}
+            >
+              <Download aria-hidden />
+              {t('export.workouts')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="touch"
+              onClick={dataExport.exportBody}
+              disabled={!dataExport.available || dataExport.busy !== null}
+            >
+              <Download aria-hidden />
+              {t('export.body')}
+            </Button>
+          </div>
+        </div>
+      </section>
 
       {isAdmin ? (
         <Link

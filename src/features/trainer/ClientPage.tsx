@@ -1,4 +1,18 @@
-import { ArrowLeft, Check, ChevronRight, EllipsisVertical, Merge, Pencil, Play, Plus, Ruler, Send, Trash2, UserMinus } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Download,
+  EllipsisVertical,
+  Merge,
+  Pencil,
+  Play,
+  Plus,
+  Ruler,
+  Send,
+  Trash2,
+  UserMinus,
+} from 'lucide-react'
 import { format } from 'date-fns'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +37,7 @@ import { useExerciseMap } from '@/features/exercises/api'
 import { useMemberships, type Membership } from '@/features/memberships/api'
 import { MembershipCard } from '@/features/memberships/MembershipCard'
 import { MembershipDrawer, type MembershipDraftTarget } from '@/features/memberships/MembershipDrawer'
+import { useDataExport } from '@/features/export/useDataExport'
 import { useMode } from '@/features/mode/modeContext'
 import { ClientNotes } from '@/features/notes/ClientNotes'
 import { ClientPlanSection } from '@/features/plans/ClientPlanSection'
@@ -59,6 +74,7 @@ export function ClientPage() {
   const [membershipTarget, setMembershipTarget] = useState<MembershipDraftTarget | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
   const { data: linkRequest } = useLinkRequest(athleteId, Boolean(athlete && !athlete.userId))
+  const dataExport = useDataExport({ athleteId, athleteUserId: athlete?.userId ?? null, who: athlete?.displayName ?? '' })
 
   const client = clients?.find((c) => c.athleteId === athleteId)
   const pkg = currentMembership<Membership>(memberships ?? [], 'trainer', today, user?.id)
@@ -128,6 +144,14 @@ export function ClientPage() {
                 </DropdownMenuItem>
               </>
             )}
+            <DropdownMenuItem disabled={!dataExport.available || dataExport.busy !== null} onSelect={dataExport.exportWorkouts}>
+              <Download />
+              {t('export.clientWorkouts')}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!dataExport.available || dataExport.busy !== null} onSelect={dataExport.exportBody}>
+              <Download />
+              {t('export.clientBody')}
+            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setSheet('remove')}>
               {hasAccount ? <UserMinus /> : <Trash2 />}
               {hasAccount ? t('trainer.unlink') : t('trainer.deleteClient')}

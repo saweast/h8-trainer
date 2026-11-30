@@ -72,6 +72,12 @@ update public.profiles set is_admin = true
 where id = (select id from auth.users where email = '<email>');
 ```
 
+### Вивантаження даних
+
+У профілі («Мої дані») користувач вивантажує в CSV свої завершені тренування (рядок на кожен виконаний
+підхід) і заміри тіла; тренер — те саме для клієнта з меню ⋮ на сторінці клієнта. Запити йдуть під
+звичайним RLS, без окремих RPC (`src/features/export/`, рядки — `src/lib/dataExport.ts`).
+
 Каталог вправ: `src/data/exercise-catalog.json` — єдине джерело (назви uk/en у застосунку + seed у БД).
 Після зміни запусти `npm run gen:seed`.
 
