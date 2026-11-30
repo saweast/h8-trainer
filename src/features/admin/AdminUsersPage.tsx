@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/common/EmptyState'
-import { PageHeader } from '@/components/common/PageHeader'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useAdminUsers, useSetCanBeTrainer } from './api'
+import { BackHeader } from './BackHeader'
 import { RoleBadges } from './RoleBadges'
 
 /** Every registered user; the admin decides who may become a trainer. */
@@ -27,10 +27,12 @@ export function AdminUsersPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <PageHeader
-        title={t('admin.usersTitle')}
-        subtitle={users ? t('admin.usersCount', { count: users.length }) : undefined}
-      />
+      <BackHeader fallback="/admin">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-heading truncate text-lg leading-tight">{t('admin.usersTitle')}</h1>
+          {users ? <p className="text-xs text-muted-foreground">{t('admin.usersCount', { count: users.length })}</p> : null}
+        </div>
+      </BackHeader>
 
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

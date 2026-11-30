@@ -90,7 +90,10 @@ describe('hardening', () => {
     expect(exposed.map((r) => r.proname)).toEqual([
       'accept_link_request',
       'add_drop_set',
+      'admin_activity_series',
       'admin_athlete_workouts',
+      'admin_live_workouts',
+      'admin_overview',
       'admin_set_can_be_trainer',
       'admin_trainer_clients',
       'admin_users',
@@ -117,6 +120,7 @@ describe('hardening', () => {
       'start_group_workout',
       'start_workout_from_plan',
       'start_workout_from_template',
+      'touch_activity',
       'trainer_clients_overview',
       'trainer_feedback_feed',
     ])
@@ -1926,6 +1930,162 @@ describe('supersets', () => {
         [tpl.id],
       ])
       expect(await groupsOf(fromTpl.id)).toEqual([1, 1])
+    })
+  })
+})
+
+describe('admin overview', () => {
+  let admin: { userId: string; athleteId: string }
+  let coach: { userId: string; athleteId: string }
+  let fresh: { userId: string; athleteId: string }
+
+  type Overview = Record<string, number | string | null>
+  const overview = (days = 7, tz = 'UTC') =>
+    asUser(admin.userId, async (tx) => {
+      const [{ o }] = await rows<{ o: Overview }>(tx, `select public.admin_overview($1, $2) as o`, [days, tz])
+      return o
+    })
+
+  beforeAll(async () => {
+    admin = await createUser('OverviewAdmin')
+    coach = await createUser('OverviewCoach')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [coach.userId])
+  })
+
+  it('keeps the overview RPCs for admins and activity rows out of reach', async () => {
+    for (const sql of [
+      `select public.admin_overview(7, 'UTC')`,
+      `select * from public.admin_activity_series(7, 'UTC')`,
+      `select * from public.admin_live_workouts()`,
+    ]) {
+      await expect(asUser(coach.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+    await expect(
+      asUser(coach.userId, (tx) => tx.query(`select * from public.user_activity_days`)),
+    ).rejects.toThrow(/permission denied/)
+    await expect(
+      asUser(coach.userId, (tx) =>
+        tx.query(`insert into public.user_activity_days (user_id, day) values ($1, current_date)`, [coach.userId]),
+      ),
+    ).rejects.toThrow(/permission denied/)
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec('set local role anon')
+        await tx.query(`select public.touch_activity('UTC')`)
+      }),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('records one activity row per user per day, whatever the time zone name', async () => {
+    await asUser(coach.userId, async (tx) => {
+      await tx.query(`select public.touch_activity('Europe/Kyiv')`)
+      await tx.query(`select public.touch_activity('Europe/Kyiv')`)
+    })
+    await asUser(admin.userId, (tx) => tx.query(`select public.touch_activity('Not/AZone')`))
+    const days = await rows<{ user_id: string; n: number }>(
+      db,
+      `select user_id, count(*)::int as n from public.user_activity_days where user_id = any($1) group by user_id`,
+      [[coach.userId, admin.userId]],
+    )
+    expect(days).toHaveLength(2)
+    expect(days.every((d) => d.n === 1)).toBe(true)
+  })
+
+  it('counts new users, active users, workouts and live sessions', async () => {
+    const before = await overview()
+
+    fresh = await createUser('OverviewFresh')
+    await asUser(fresh.userId, async (tx) => {
+      await tx.query(`select public.touch_activity('UTC')`)
+      await tx.query(`insert into public.workouts (athlete_id, title, finished_at) values ($1, 'Сам', now())`, [
+        fresh.athleteId,
+      ])
+      // Eight days ago: the previous 7-day period.
+      await tx.query(
+        `insert into public.workouts (athlete_id, title, started_at, finished_at)
+         values ($1, 'Давно', now() - interval '8 days', now() - interval '8 days')`,
+        [fresh.athleteId],
+      )
+    })
+    await asUser(coach.userId, async (tx) => {
+      const [client] = await rows<{ id: string }>(tx, `select public.create_offline_client('Офлайн Огляд') as id`)
+      await tx.query(`insert into public.workouts (athlete_id, title, finished_at) values ($1, 'З тренером', now())`, [
+        client.id,
+      ])
+      const [live] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workouts (athlete_id, title) values ($1, 'Зараз') returning id`,
+        [client.id],
+      )
+      const [we] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`,
+        [live.id, benchId],
+      )
+      await tx.query(
+        `insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at)
+         values ($1, 0, 40, 12, now()), ($1, 1, 40, 12, null)`,
+        [we.id],
+      )
+    })
+
+    const after = await overview()
+    const delta = (key: string) => Number(after[key]) - Number(before[key])
+    expect(delta('users_total')).toBe(1)
+    expect(delta('users_new')).toBe(1)
+    expect(delta('clients')).toBe(1)
+    expect(delta('clients_offline')).toBe(1)
+    expect(delta('workouts')).toBe(2)
+    expect(delta('workouts_with_trainer')).toBe(1)
+    expect(delta('workouts_prev')).toBe(1)
+    // fresh (own workout) + coach (ran a session); the coach had no workouts before.
+    expect(delta('trained')).toBe(2)
+    expect(delta('trained_prev')).toBe(1)
+    expect(delta('opened')).toBe(1)
+    expect(delta('live')).toBe(1)
+    expect(after.tracking_since).toBeTruthy()
+
+    // An unknown time zone falls back to UTC instead of failing.
+    expect(await overview(7, 'Not/AZone')).toEqual(after)
+  })
+
+  it('returns a row per day with active users over day, week and month', async () => {
+    const { users_total: usersTotal } = await overview()
+    await asUser(admin.userId, async (tx) => {
+      const series = await rows<Record<string, number | string | null>>(
+        tx,
+        `select * from public.admin_activity_series(7, 'UTC')`,
+      )
+      expect(series).toHaveLength(7)
+      const today = series[6]
+      const [{ today: todayDate }] = await rows<{ today: string }>(tx, `select (now() at time zone 'UTC')::date::text as today`)
+      expect(String(today.day instanceof Date ? today.day.toISOString().slice(0, 10) : today.day)).toBe(todayDate)
+      expect(today.users_total).toBe(Number(usersTotal))
+      expect(today.workouts_self).toBeGreaterThanOrEqual(1)
+      expect(today.workouts_with_trainer).toBeGreaterThanOrEqual(1)
+      expect(Number(today.trained_w)).toBeGreaterThanOrEqual(Number(today.trained_d))
+      expect(Number(today.trained_m)).toBeGreaterThanOrEqual(Number(today.trained_w))
+      // Tracking started today: a whole week or month isn't measured yet, so those stay empty.
+      // admin + fresh opened today in UTC (the coach's Kyiv day may already be tomorrow).
+      expect(today.opened_d).toBeGreaterThanOrEqual(2)
+      expect(today.opened_w).toBeNull()
+      expect(today.opened_m).toBeNull()
+      expect(series[0].opened_d).toBeNull()
+    })
+  })
+
+  it('lists live workouts with the trainer running them', async () => {
+    const live = await asUser(admin.userId, (tx) =>
+      rows(tx, `select title, athlete_name, trainer_id, trainer_name, exercise_count, done_sets from public.admin_live_workouts()`),
+    )
+    expect(live).toContainEqual({
+      title: 'Зараз',
+      athlete_name: 'Офлайн Огляд',
+      trainer_id: coach.userId,
+      trainer_name: 'OverviewCoach',
+      exercise_count: 1,
+      done_sets: 1,
     })
   })
 })
