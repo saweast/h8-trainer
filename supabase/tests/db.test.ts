@@ -92,12 +92,15 @@ describe('hardening', () => {
       'add_drop_set',
       'admin_activity_series',
       'admin_athlete_workouts',
+      'admin_content',
       'admin_live_workouts',
       'admin_overview',
       'admin_set_can_be_trainer',
       'admin_trainer_clients',
+      'admin_user',
       'admin_users',
       'admin_workout',
+      'admin_workouts_export',
       'claim_invite',
       'close_stale_workouts',
       'copy_plan',
@@ -2087,5 +2090,171 @@ describe('admin overview', () => {
       exercise_count: 1,
       done_sets: 1,
     })
+  })
+})
+
+describe('admin users and content', () => {
+  let admin: { userId: string; athleteId: string }
+  let coach: { userId: string; athleteId: string }
+  let member: { userId: string; athleteId: string }
+  let offlineClientId: string
+
+  beforeAll(async () => {
+    admin = await createUser('ContentAdmin')
+    coach = await createUser('ContentCoach')
+    member = await createUser('ContentMember')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [coach.userId])
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [
+      coach.userId,
+      member.athleteId,
+    ])
+
+    await asUser(member.userId, async (tx) => {
+      await tx.query(`select public.touch_activity('UTC')`)
+      await tx.query(`insert into public.workouts (athlete_id, title, finished_at) values ($1, 'Сама', now())`, [
+        member.athleteId,
+      ])
+    })
+    await asUser(coach.userId, async (tx) => {
+      await tx.query(`insert into public.workouts (athlete_id, title, finished_at) values ($1, 'З коучем', now())`, [
+        member.athleteId,
+      ])
+      const [client] = await rows<{ id: string }>(tx, `select public.create_offline_client('Офлайн Контент') as id`)
+      offlineClientId = client.id
+      await tx.query(`insert into public.workouts (athlete_id, title, finished_at) values ($1, 'Офлайн', now())`, [
+        client.id,
+      ])
+      // Still running: not counted anywhere yet.
+      await tx.query(`insert into public.workouts (athlete_id, title) values ($1, 'Триває')`, [client.id])
+
+      await tx.query(
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Мій тренажер', 'back', 'machine', $1)`,
+        [coach.userId],
+      )
+      const [tpl] = await rows<{ id: string }>(tx, `select public.save_template(null, 'Спина', null, $1::jsonb) as id`, [
+        JSON.stringify([{ exercise_id: benchId }]),
+      ])
+      await tx.query(`select public.save_program(null, 'Сплит', $1::uuid[])`, [[tpl.id]])
+      await tx.query(`select public.save_plan(null, null, 'Хвиля', null, 4, $1::jsonb)`, [
+        JSON.stringify([{ id: crypto.randomUUID(), name: 'A', rows: [] }]),
+      ])
+    })
+  })
+
+  it('keeps the new admin RPCs for admins only', async () => {
+    for (const sql of [
+      `select public.admin_user('${member.userId}')`,
+      `select * from public.admin_content()`,
+      `select * from public.admin_workouts_export(7, 'UTC')`,
+    ]) {
+      await expect(asUser(coach.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+  })
+
+  it('lists users with their workouts, sessions and last activity', async () => {
+    const users = await asUser(admin.userId, (tx) =>
+      rows<{
+        id: string
+        clients_count: number
+        workouts_count: number
+        sessions_count: number
+        last_workout_at: string | null
+        last_opened_on: unknown
+      }>(tx, `select id, clients_count, workouts_count, sessions_count, last_workout_at, last_opened_on from public.admin_users()`),
+    )
+    const coachRow = users.find((u) => u.id === coach.userId)!
+    const memberRow = users.find((u) => u.id === member.userId)!
+    expect(coachRow).toMatchObject({ clients_count: 2, workouts_count: 0, sessions_count: 2, last_opened_on: null })
+    expect(coachRow.last_workout_at).not.toBeNull()
+    expect(memberRow).toMatchObject({ clients_count: 0, workouts_count: 2, sessions_count: 0 })
+    expect(memberRow.last_opened_on).not.toBeNull()
+  })
+
+  it("shows one user's counters, trainers and created content", async () => {
+    await asUser(admin.userId, async (tx) => {
+      const [{ u: m }] = await rows<{ u: Record<string, unknown> }>(tx, `select public.admin_user($1) as u`, [member.userId])
+      expect(m).toMatchObject({
+        id: member.userId,
+        athlete_id: member.athleteId,
+        workouts_count: 2,
+        workouts_with_trainer: 1,
+        sessions_count: 0,
+        opened_days_30: 1,
+        trainers: [{ id: coach.userId, display_name: 'ContentCoach' }],
+      })
+
+      const [{ u: c }] = await rows<{ u: Record<string, unknown> }>(tx, `select public.admin_user($1) as u`, [coach.userId])
+      expect(c).toMatchObject({
+        workouts_count: 0,
+        sessions_count: 2,
+        clients_count: 2,
+        custom_exercises: 1,
+        templates: 1,
+        programs: 1,
+        plan_templates: 1,
+        client_plans: 0,
+        trainers: [],
+      })
+
+      const [{ u: missing }] = await rows<{ u: unknown }>(tx, `select public.admin_user(gen_random_uuid()) as u`)
+      expect(missing).toBeNull()
+    })
+  })
+
+  it('feeds created content newest first, by kind and owner, page by page', async () => {
+    await asUser(admin.userId, async (tx) => {
+      const all = await rows<{ kind: string; name: string; owner_name: string; created_at: string; id: string; info: Record<string, unknown> }>(
+        tx,
+        `select kind, name, owner_name, created_at, id, info from public.admin_content(null, $1)`,
+        [coach.userId],
+      )
+      expect(all.map((r) => r.kind).sort()).toEqual(['exercise', 'plan', 'program', 'template'])
+      expect(all.every((r) => r.owner_name === 'ContentCoach')).toBe(true)
+      expect(all.find((r) => r.kind === 'template')!.info).toEqual({ exercises: 1, uses: 0 })
+      expect(all.find((r) => r.kind === 'exercise')!.info).toMatchObject({ muscle_group: 'back', uses: 0, archived: false })
+      expect(all.find((r) => r.kind === 'plan')!.info).toMatchObject({ weeks: 4, days: 1, athlete_name: null })
+
+      const templates = await rows<{ kind: string }>(tx, `select kind from public.admin_content('template', $1)`, [coach.userId])
+      expect(templates).toEqual([{ kind: 'template' }])
+
+      // Everything was created in one transaction (same created_at): the id breaks the tie.
+      const first = await rows<{ id: string; created_at: string }>(
+        tx,
+        `select id, created_at from public.admin_content(null, $1, null, null, 2)`,
+        [coach.userId],
+      )
+      expect(first).toHaveLength(2)
+      const last = first[1]
+      const rest = await rows<{ id: string }>(tx, `select id from public.admin_content(null, $1, $2, $3, 2)`, [
+        coach.userId,
+        last.created_at,
+        last.id,
+      ])
+      expect(rest).toHaveLength(2)
+      expect([...first, ...rest].map((r) => r.id).sort()).toEqual(all.map((r) => r.id).sort())
+    })
+    await expect(
+      asUser(admin.userId, (tx) => tx.query(`select * from public.admin_content('selfie')`)),
+    ).rejects.toThrow(/unknown content kind/)
+  })
+
+  it('exports finished workouts with who ran them', async () => {
+    const exported = await asUser(admin.userId, (tx) =>
+      rows<{ title: string; athlete_name: string; athlete_has_account: boolean; trainer_name: string | null }>(
+        tx,
+        `select title, athlete_name, athlete_has_account, trainer_name from public.admin_workouts_export(7, 'UTC')
+         where athlete_name in ('ContentMember', 'Офлайн Контент')`,
+      ),
+    )
+    expect(exported).toHaveLength(3)
+    expect(exported).toEqual(
+      expect.arrayContaining([
+        { title: 'Сама', athlete_name: 'ContentMember', athlete_has_account: true, trainer_name: null },
+        { title: 'З коучем', athlete_name: 'ContentMember', athlete_has_account: true, trainer_name: 'ContentCoach' },
+        { title: 'Офлайн', athlete_name: 'Офлайн Контент', athlete_has_account: false, trainer_name: 'ContentCoach' },
+      ]),
+    )
+    expect(offlineClientId).toBeTruthy()
   })
 })

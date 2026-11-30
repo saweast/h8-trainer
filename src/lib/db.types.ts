@@ -1431,6 +1431,25 @@ export type Database = {
           volume_kg: number
         }[]
       }
+      admin_content: {
+        Args: {
+          p_before?: string
+          p_before_id?: string
+          p_kind?: string
+          p_limit?: number
+          p_owner?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          info: Json
+          kind: string
+          name: string
+          owner_avatar_url: string
+          owner_id: string
+          owner_name: string
+        }[]
+      }
       admin_live_workouts: {
         Args: never
         Returns: {
@@ -1468,6 +1487,7 @@ export type Database = {
           workouts_count: number
         }[]
       }
+      admin_user: { Args: { p_user: string }; Returns: Json }
       admin_users: {
         Args: never
         Returns: {
@@ -1479,9 +1499,30 @@ export type Database = {
           id: string
           is_admin: boolean
           is_trainer: boolean
+          last_opened_on: string
+          last_workout_at: string
+          sessions_count: number
+          workouts_count: number
         }[]
       }
       admin_workout: { Args: { p_workout: string }; Returns: Json }
+      admin_workouts_export: {
+        Args: { p_days?: number; p_tz?: string }
+        Returns: {
+          athlete_has_account: boolean
+          athlete_name: string
+          day: string
+          exercise_count: number
+          finished_at: string
+          id: string
+          is_group: boolean
+          set_count: number
+          started_at: string
+          title: string
+          trainer_name: string
+          volume_kg: number
+        }[]
+      }
       claim_invite: { Args: { p_code: string }; Returns: string }
       close_stale_workouts: { Args: { p_athlete: string }; Returns: number }
       copy_plan: {
