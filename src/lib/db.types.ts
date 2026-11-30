@@ -1450,6 +1450,21 @@ export type Database = {
           owner_name: string
         }[]
       }
+      admin_exercise_stats: {
+        Args: { p_days?: number; p_tz?: string }
+        Returns: {
+          athletes: number
+          equipment: Database["public"]["Enums"]["equipment_type"]
+          exercise_id: string
+          is_custom: boolean
+          muscle_group: Database["public"]["Enums"]["muscle_group"]
+          name: string
+          sets: number
+          slug: string
+          workouts: number
+          workouts_all_time: number
+        }[]
+      }
       admin_live_workouts: {
         Args: never
         Returns: {
@@ -1471,6 +1486,15 @@ export type Database = {
         Args: { p_days?: number; p_tz?: string }
         Returns: Json
       }
+      admin_retention_cohorts: {
+        Args: { p_tz?: string; p_weeks?: number }
+        Returns: {
+          active: number
+          cohort: string
+          cohort_size: number
+          week_index: number
+        }[]
+      }
       admin_set_can_be_trainer: {
         Args: { p_allowed: boolean; p_user: string }
         Returns: undefined
@@ -1485,6 +1509,25 @@ export type Database = {
           last_workout_at: string
           linked_at: string
           workouts_count: number
+        }[]
+      }
+      admin_trainers: {
+        Args: { p_days?: number; p_tz?: string }
+        Returns: {
+          avatar_url: string
+          clients: number
+          clients_active: number
+          clients_offline: number
+          display_name: string
+          group_sessions: number
+          invites_created: number
+          invites_used: number
+          is_trainer: boolean
+          packages_active: number
+          packages_expiring: number
+          sessions: number
+          sessions_prev: number
+          trainer_id: string
         }[]
       }
       admin_user: { Args: { p_user: string }; Returns: Json }

@@ -1,5 +1,5 @@
 import { format } from 'date-fns'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Download, FileStack, Radio, Users } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Download, Dumbbell, FileStack, Radio, Trophy, UserCheck, Users } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -223,6 +223,9 @@ export function AdminOverviewPage() {
 
       <nav className="flex flex-col divide-y rounded-2xl border bg-card" aria-label={t('admin.overview.sections')}>
         <NavRow to="/admin/users" icon={Users} title={t('admin.usersTitle')} hint={t('admin.usersHint')} />
+        <NavRow to="/admin/retention" icon={UserCheck} title={t('admin.retention.title')} hint={t('admin.retention.hint')} />
+        <NavRow to="/admin/trainers" icon={Trophy} title={t('admin.trainers.title')} hint={t('admin.trainers.hint')} />
+        <NavRow to="/admin/exercises" icon={Dumbbell} title={t('admin.exercises.title')} hint={t('admin.exercises.hint')} />
         <NavRow to="/admin/content" icon={FileStack} title={t('admin.content.title')} hint={t('admin.content.hint')} />
       </nav>
 

@@ -93,10 +93,13 @@ describe('hardening', () => {
       'admin_activity_series',
       'admin_athlete_workouts',
       'admin_content',
+      'admin_exercise_stats',
       'admin_live_workouts',
       'admin_overview',
+      'admin_retention_cohorts',
       'admin_set_can_be_trainer',
       'admin_trainer_clients',
+      'admin_trainers',
       'admin_user',
       'admin_users',
       'admin_workout',
@@ -2256,5 +2259,156 @@ describe('admin users and content', () => {
       ]),
     )
     expect(offlineClientId).toBeTruthy()
+  })
+})
+
+describe('admin analytics', () => {
+  let admin: { userId: string; athleteId: string }
+  let coach: { userId: string; athleteId: string }
+  let member: { userId: string; athleteId: string }
+  let early: { userId: string; athleteId: string }
+  let earlyQuiet: { userId: string; athleteId: string }
+  let offlineId: string
+  let customUsedId: string
+
+  const finished = (athleteId: string, createdBy: string, startedSql = 'now()', groupId: string | null = null) =>
+    rows<{ id: string }>(
+      db,
+      `insert into public.workouts (athlete_id, created_by, title, started_at, finished_at, group_id)
+       values ($1, $2, 'x', ${startedSql}, ${startedSql} + interval '1 hour', $3) returning id`,
+      [athleteId, createdBy, groupId],
+    ).then(([w]) => w.id)
+
+  beforeAll(async () => {
+    admin = await createUser('AnalyticsAdmin')
+    coach = await createUser('AnalyticsCoach')
+    member = await createUser('AnalyticsMember')
+    early = await createUser('AnalyticsEarly')
+    earlyQuiet = await createUser('AnalyticsEarlyQuiet')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [coach.userId])
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [coach.userId, member.athleteId])
+    offlineId = await asUser(coach.userId, async (tx) => {
+      const [r] = await rows<{ id: string }>(tx, `select public.create_offline_client('Аналітика Офлайн') as id`)
+      return r.id
+    })
+
+    // Two users registered two weeks ago (Monday 01:00 UTC); both trained that week, one came back this week.
+    const twoWeeksAgo = `date_trunc('week', now() at time zone 'UTC') at time zone 'UTC' - interval '14 days' + interval '1 hour'`
+    await db.query(`update public.profiles set created_at = ${twoWeeksAgo} where id = any($1)`, [[early.userId, earlyQuiet.userId]])
+    await finished(early.athleteId, early.userId, twoWeeksAgo)
+    await finished(earlyQuiet.athleteId, earlyQuiet.userId, twoWeeksAgo)
+    await finished(early.athleteId, early.userId)
+
+    // Coach: two sessions now (one a group session of two clients counts twice), one 40 days ago.
+    const group = crypto.randomUUID()
+    await finished(member.athleteId, coach.userId, 'now()', group)
+    await finished(offlineId, coach.userId, 'now()', group)
+    await finished(offlineId, coach.userId, `now() - interval '40 days'`)
+
+    // Packages: one active, one ending in 3 days, one expired.
+    await db.query(
+      `insert into public.memberships (athlete_id, kind, trainer_id, starts_on, ends_on, sessions_total) values
+       ($1, 'trainer', $2, current_date - 5, null, 10),
+       ($1, 'trainer', $2, current_date - 5, current_date + 3, null),
+       ($1, 'trainer', $2, current_date - 60, current_date - 1, 10)`,
+      [member.athleteId, coach.userId],
+    )
+    await db.query(`insert into public.invites (trainer_id) values ($1)`, [coach.userId])
+    await db.query(`insert into public.invites (trainer_id, used_at, used_by) values ($1, now(), $2)`, [
+      coach.userId,
+      member.userId,
+    ])
+
+    // A custom exercise used once with two working sets and a warm-up; another never used.
+    const [custom] = await rows<{ id: string }>(
+      db,
+      `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Аналітична тяга', 'back', 'cable', $1) returning id`,
+      [coach.userId],
+    )
+    customUsedId = custom.id
+    await db.query(
+      `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Ніким не вживана', 'back', 'cable', $1)`,
+      [coach.userId],
+    )
+    const w = await finished(member.athleteId, member.userId)
+    const [we] = await rows<{ id: string }>(
+      db,
+      `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`,
+      [w, customUsedId],
+    )
+    await db.query(
+      `insert into public.sets (workout_exercise_id, position, weight_kg, reps, is_warmup, completed_at) values
+       ($1, 0, 20, 10, true, now()), ($1, 1, 50, 10, false, now()), ($1, 2, 50, 8, false, now()), ($1, 3, 50, 8, false, null)`,
+      [we.id],
+    )
+  })
+
+  it('keeps analytics for admins only', async () => {
+    for (const sql of [
+      `select * from public.admin_retention_cohorts(12, 'UTC')`,
+      `select * from public.admin_trainers(30, 'UTC')`,
+      `select * from public.admin_exercise_stats(30, 'UTC')`,
+    ]) {
+      await expect(asUser(coach.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+  })
+
+  it('counts weekly retention per registration cohort', async () => {
+    const cells = await asUser(admin.userId, (tx) =>
+      rows<{ cohort: unknown; cohort_size: number; week_index: number; active: number }>(
+        tx,
+        `select cohort, cohort_size, week_index, active from public.admin_retention_cohorts(4, 'UTC')
+         where cohort = (date_trunc('week', now() at time zone 'UTC') - interval '14 days')::date
+         order by week_index`,
+      ),
+    )
+    // Two weeks ago, last week and this week; the next week hasn't started.
+    expect(cells.map((c) => [c.cohort_size, c.week_index, c.active])).toEqual([
+      [2, 0, 2],
+      [2, 1, 0],
+      [2, 2, 1],
+    ])
+  })
+
+  it("ranks trainers by sessions with clients, packages and invites", async () => {
+    const list = await asUser(admin.userId, (tx) => rows<Record<string, unknown>>(tx, `select * from public.admin_trainers(30, 'UTC')`))
+    expect(list.find((r) => r.trainer_id === coach.userId)).toMatchObject({
+      display_name: 'AnalyticsCoach',
+      is_trainer: true,
+      clients: 2,
+      clients_offline: 1,
+      clients_active: 2,
+      sessions: 2,
+      sessions_prev: 1,
+      group_sessions: 1,
+      packages_active: 2,
+      packages_expiring: 1,
+      invites_created: 2,
+      invites_used: 1,
+    })
+    // Plain users without permission or clients aren't trainers.
+    expect(list.some((r) => r.trainer_id === member.userId)).toBe(false)
+  })
+
+  it('reports exercise use, including catalog exercises nobody did', async () => {
+    const stats = await asUser(admin.userId, (tx) =>
+      rows<{ exercise_id: string; slug: string | null; is_custom: boolean; workouts: number; athletes: number; sets: number; workouts_all_time: number }>(
+        tx,
+        `select exercise_id, slug, is_custom, workouts, athletes, sets, workouts_all_time from public.admin_exercise_stats(30, 'UTC')`,
+      ),
+    )
+    expect(stats.find((s) => s.exercise_id === customUsedId)).toEqual({
+      exercise_id: customUsedId,
+      slug: null,
+      is_custom: true,
+      workouts: 1,
+      athletes: 1,
+      sets: 2,
+      workouts_all_time: 1,
+    })
+    expect(stats.find((s) => s.slug === 'farmers_walk')).toMatchObject({ workouts: 0, sets: 0, is_custom: false })
+    expect(stats.filter((s) => s.is_custom).every((s) => s.workouts > 0)).toBe(true)
+    expect(stats.filter((s) => !s.is_custom)).toHaveLength(readCatalog().length)
   })
 })
