@@ -8,28 +8,30 @@ const bodyKey = (athleteId: string | undefined) => ['body-measurements', athlete
 const COLUMNS = `id, measured_at, notes, ${BODY_METRICS.map((m) => m.column).join(', ')}`
 
 /** All measurements of one athlete, newest first. */
+export async function fetchBodyMeasurements(athleteId: string): Promise<BodyEntry[]> {
+  const { data, error } = await supabase!
+    .from('body_measurements')
+    .select(COLUMNS)
+    .eq('athlete_id', athleteId)
+    .order('measured_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .returns<Record<string, unknown>[]>()
+  if (error) throw error
+  return data.map((row) => {
+    const entry = { id: row.id as string, measuredAt: row.measured_at as string, notes: (row.notes as string | null) ?? null } as BodyEntry
+    for (const m of BODY_METRICS) {
+      const v = row[m.column]
+      entry[m.key] = v === null || v === undefined ? null : Number(v)
+    }
+    return entry
+  })
+}
+
 export function useBodyMeasurements(athleteId: string | undefined) {
   return useQuery({
     queryKey: bodyKey(athleteId),
     enabled: Boolean(supabase && athleteId),
-    queryFn: async (): Promise<BodyEntry[]> => {
-      const { data, error } = await supabase!
-        .from('body_measurements')
-        .select(COLUMNS)
-        .eq('athlete_id', athleteId!)
-        .order('measured_at', { ascending: false })
-        .order('created_at', { ascending: false })
-        .returns<Record<string, unknown>[]>()
-      if (error) throw error
-      return data.map((row) => {
-        const entry = { id: row.id as string, measuredAt: row.measured_at as string, notes: (row.notes as string | null) ?? null } as BodyEntry
-        for (const m of BODY_METRICS) {
-          const v = row[m.column]
-          entry[m.key] = v === null || v === undefined ? null : Number(v)
-        }
-        return entry
-      })
-    },
+    queryFn: () => fetchBodyMeasurements(athleteId!),
   })
 }
 
