@@ -90,11 +90,15 @@ describe('hardening', () => {
     expect(exposed.map((r) => r.proname)).toEqual([
       'accept_link_request',
       'add_drop_set',
+      'admin_actions_log',
       'admin_activity_series',
       'admin_athlete_workouts',
       'admin_content',
+      'admin_custom_exercises',
+      'admin_data_quality',
       'admin_exercise_stats',
       'admin_live_workouts',
+      'admin_merge_exercise',
       'admin_overview',
       'admin_retention_cohorts',
       'admin_set_can_be_trainer',
@@ -2410,5 +2414,202 @@ describe('admin analytics', () => {
     expect(stats.find((s) => s.slug === 'farmers_walk')).toMatchObject({ workouts: 0, sets: 0, is_custom: false })
     expect(stats.filter((s) => s.is_custom).every((s) => s.workouts > 0)).toBe(true)
     expect(stats.filter((s) => !s.is_custom)).toHaveLength(readCatalog().length)
+  })
+})
+
+describe('admin moderation', () => {
+  let admin: { userId: string; athleteId: string }
+  let coach: { userId: string; athleteId: string }
+  let clientId: string
+  let customId: string
+  let workoutId: string
+  let stuckId: string
+  let emptyId: string
+  let squatId: string
+
+  beforeAll(async () => {
+    admin = await createUser('ModerationAdmin')
+    coach = await createUser('ModerationCoach')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [coach.userId])
+    const [squat] = await rows<{ id: string }>(db, `select id from public.exercises where slug = 'back_squat'`)
+    squatId = squat.id
+
+    await asUser(coach.userId, async (tx) => {
+      const [c] = await rows<{ id: string }>(tx, `select public.create_offline_client('Іван Петренко') as id`)
+      clientId = c.id
+      await tx.query(`select public.create_offline_client('  іван   петренко ')`)
+      const [e] = await rows<{ id: string }>(
+        tx,
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Жим Хаммер', 'chest', 'machine', $1) returning id`,
+        [coach.userId],
+      )
+      customId = e.id
+      await tx.query(`select public.save_template(null, 'З хаммером', null, $1::jsonb)`, [JSON.stringify([{ exercise_id: customId }])])
+      await tx.query(`select public.save_plan(null, null, 'План з хаммером', null, 1, $1::jsonb)`, [
+        JSON.stringify([{ id: crypto.randomUUID(), name: 'A', rows: [{ id: crypto.randomUUID(), exercise_id: customId, cells: [] }] }]),
+      ])
+    })
+
+    const [w] = await rows<{ id: string }>(
+      db,
+      `insert into public.workouts (athlete_id, created_by, title, finished_at) values ($1, $2, 'Груди', now()) returning id`,
+      [clientId, coach.userId],
+    )
+    workoutId = w.id
+    const [we] = await rows<{ id: string }>(
+      db,
+      `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`,
+      [workoutId, customId],
+    )
+    await db.query(`insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 0, 70, 10, now())`, [we.id])
+    await db.query(`insert into public.client_notes (trainer_id, athlete_id, kind, exercise_id) values ($1, $2, 'avoid', $3)`, [
+      coach.userId,
+      clientId,
+      customId,
+    ])
+    // The client already has bench settings (kept); the coach's own athlete only has the custom one (moved).
+    await db.query(
+      `insert into public.athlete_exercise_settings (athlete_id, exercise_id, setup_notes) values
+       ($1, $2, 'хаммер клієнта'), ($1, $3, 'жим клієнта'), ($4, $2, 'хаммер тренера')`,
+      [clientId, customId, benchId, coach.athleteId],
+    )
+
+    // Data quality fixtures: a forgotten session, an empty finished one, a squat jump and a 350 kg set.
+    const [stuck] = await rows<{ id: string }>(
+      db,
+      `insert into public.workouts (athlete_id, created_by, title, started_at, last_activity_at)
+       values ($1, $2, 'Забута', now() - interval '2 hours', now() - interval '90 minutes') returning id`,
+      [clientId, coach.userId],
+    )
+    stuckId = stuck.id
+    const [empty] = await rows<{ id: string }>(
+      db,
+      `insert into public.workouts (athlete_id, created_by, title, finished_at) values ($1, $2, 'Порожня', now()) returning id`,
+      [clientId, coach.userId],
+    )
+    emptyId = empty.id
+    for (const [days, weight] of [
+      [20, 50],
+      [10, 120],
+      [5, 350],
+    ]) {
+      const [sw] = await rows<{ id: string }>(
+        db,
+        `insert into public.workouts (athlete_id, created_by, title, started_at, finished_at)
+         values ($1, $2, 'Присід', now() - make_interval(days => $3), now() - make_interval(days => $3) + interval '1 hour') returning id`,
+        [clientId, coach.userId, days],
+      )
+      const [swe] = await rows<{ id: string }>(
+        db,
+        `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`,
+        [sw.id, squatId],
+      )
+      await db.query(`insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 0, $2, 5, now())`, [
+        swe.id,
+        weight,
+      ])
+    }
+  })
+
+  it('keeps moderation for admins only', async () => {
+    for (const sql of [
+      `select * from public.admin_custom_exercises()`,
+      `select public.admin_merge_exercise('${customId}', 'barbell_bench_press')`,
+      `select * from public.admin_actions_log()`,
+      `select public.admin_data_quality()`,
+    ]) {
+      await expect(asUser(coach.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+    await expect(asUser(coach.userId, (tx) => tx.query(`select * from public.admin_actions`))).rejects.toThrow(/permission denied/)
+  })
+
+  it('lists custom exercises with where they are used', async () => {
+    const list = await asUser(admin.userId, (tx) =>
+      rows(tx, `select id, name, owner_id, workouts, athletes, templates, plan_rows from public.admin_custom_exercises()`),
+    )
+    expect(list).toContainEqual({
+      id: customId,
+      name: 'Жим Хаммер',
+      owner_id: coach.userId,
+      workouts: 1,
+      athletes: 1,
+      templates: 1,
+      plan_rows: 1,
+    })
+  })
+
+  it('refuses to merge into anything but a catalog exercise, or a catalog exercise away', async () => {
+    await expect(
+      asUser(admin.userId, (tx) => tx.query(`select public.admin_merge_exercise($1, 'no_such_slug')`, [customId])),
+    ).rejects.toThrow(/catalog exercise not found/)
+    await expect(
+      asUser(admin.userId, (tx) => tx.query(`select public.admin_merge_exercise($1, 'barbell_bench_press')`, [benchId])),
+    ).rejects.toThrow(/only custom exercises/)
+  })
+
+  it('moves every use of a custom exercise onto the catalog one and logs it', async () => {
+    const [{ r }] = await asUser(admin.userId, (tx) =>
+      rows<{ r: Record<string, number> }>(tx, `select public.admin_merge_exercise($1, 'barbell_bench_press') as r`, [customId]),
+    )
+    expect(r).toEqual({ workout_exercises: 1, template_exercises: 1, plan_rows: 1, client_notes: 1, settings: 1 })
+
+    expect(await rows(db, `select id from public.exercises where id = $1`, [customId])).toEqual([])
+    expect(await rows(db, `select exercise_id from public.workout_exercises where workout_id = $1`, [workoutId])).toEqual([
+      { exercise_id: benchId },
+    ])
+    const settings = await rows<{ athlete_id: string; setup_notes: string }>(
+      db,
+      `select athlete_id, setup_notes from public.athlete_exercise_settings where exercise_id = $1 and athlete_id = any($2) order by setup_notes`,
+      [benchId, [clientId, coach.athleteId]],
+    )
+    expect(settings).toEqual([
+      { athlete_id: clientId, setup_notes: 'жим клієнта' },
+      { athlete_id: coach.athleteId, setup_notes: 'хаммер тренера' },
+    ])
+
+    // Trainer switches are logged too, but only when something changes.
+    await asUser(admin.userId, async (tx) => {
+      await tx.query(`select public.admin_set_can_be_trainer($1, true)`, [coach.userId])
+      await tx.query(`select public.admin_set_can_be_trainer($1, false)`, [coach.userId])
+      await tx.query(`select public.admin_set_can_be_trainer($1, true)`, [coach.userId])
+    })
+    const log = await asUser(admin.userId, (tx) =>
+      rows<{ admin_name: string; action: string; target_name: string; details: Record<string, unknown> }>(
+        tx,
+        `select admin_name, action, target_name, details from public.admin_actions_log(10) where admin_name = 'ModerationAdmin'`,
+      ),
+    )
+    expect(log.map((l) => [l.action, l.target_name])).toEqual([
+      ['set_can_be_trainer', 'ModerationCoach'],
+      ['set_can_be_trainer', 'ModerationCoach'],
+      ['merge_exercise', 'Жим Хаммер'],
+    ])
+    expect(log[2].details).toMatchObject({ target_slug: 'barbell_bench_press', workout_exercises: 1 })
+  })
+
+  it('reports stuck, empty and suspicious workouts and look-alike clients', async () => {
+    const [{ q }] = await asUser(admin.userId, (tx) =>
+      rows<{
+        q: {
+          stuck: { id: string; trainer_name: string; done_sets: number }[]
+          empty: { id: string }[]
+          outliers: { workout_id: string; weight_kg: number; prev_best: number | null; reason: string; slug: string }[]
+          similar_clients: { trainer_id: string; clients: { name: string }[] }[]
+        }
+      }>(tx, `select public.admin_data_quality() as q`),
+    )
+    expect(q.stuck.find((w) => w.id === stuckId)).toMatchObject({ trainer_name: 'ModerationCoach', done_sets: 0 })
+    expect(q.empty.some((w) => w.id === emptyId)).toBe(true)
+    expect(q.empty.some((w) => w.id === workoutId)).toBe(false)
+
+    const squats = q.outliers.filter((o) => o.slug === 'back_squat' && [120, 350].includes(Number(o.weight_kg)))
+    expect(squats.map((o) => [Number(o.weight_kg), o.reason, Number(o.prev_best)]).sort()).toEqual([
+      [120, 'jump', 50],
+      [350, 'heavy', 120],
+    ])
+
+    const group = q.similar_clients.find((g) => g.trainer_id === coach.userId)
+    expect(group?.clients.map((c) => c.name.trim().toLowerCase().replace(/\s+/g, ' '))).toEqual(['іван петренко', 'іван петренко'])
   })
 })
