@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { WorkoutSummary } from '@/features/workout/api'
+import type { CohortCell } from '@/lib/adminAnalytics'
 import type { ActivityDay, AdminPeriod } from '@/lib/adminSeries'
 import { browserTimeZone } from '@/lib/dates'
 import { supabase } from '@/lib/supabase'
@@ -548,4 +549,99 @@ export async function fetchAdminWorkoutsExport(period: AdminPeriod): Promise<Adm
     setCount: r.set_count ?? 0,
     volumeKg: Number(r.volume_kg ?? 0),
   }))
+}
+
+// Analytics -----------------------------------------------------------------------------------
+
+export function useAdminRetention(weeks: number) {
+  return useQuery({
+    queryKey: ['admin', 'retention', weeks],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<CohortCell[]> => {
+      const { data, error } = await supabase!.rpc('admin_retention_cohorts', { p_weeks: weeks, p_tz: browserTimeZone() })
+      if (error) throw error
+      return data.map((r) => ({ cohort: r.cohort, cohortSize: r.cohort_size, weekIndex: r.week_index, active: r.active }))
+    },
+  })
+}
+
+export interface AdminTrainerStats {
+  trainerId: string
+  displayName: string
+  avatarUrl: string | null
+  isTrainer: boolean
+  clients: number
+  clientsOffline: number
+  /** Clients with a finished workout in the period */
+  clientsActive: number
+  sessions: number
+  sessionsPrev: number
+  groupSessions: number
+  packagesActive: number
+  packagesExpiring: number
+  invitesCreated: number
+  invitesUsed: number
+}
+
+export function useAdminTrainers(period: AdminPeriod) {
+  return useQuery({
+    queryKey: ['admin', 'trainers', period],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<AdminTrainerStats[]> => {
+      const { data, error } = await supabase!.rpc('admin_trainers', { p_days: period, p_tz: browserTimeZone() })
+      if (error) throw error
+      return data.map((r) => ({
+        trainerId: r.trainer_id,
+        displayName: r.display_name,
+        avatarUrl: r.avatar_url ?? null,
+        isTrainer: r.is_trainer,
+        clients: r.clients,
+        clientsOffline: r.clients_offline,
+        clientsActive: r.clients_active,
+        sessions: r.sessions,
+        sessionsPrev: r.sessions_prev,
+        groupSessions: r.group_sessions,
+        packagesActive: r.packages_active,
+        packagesExpiring: r.packages_expiring,
+        invitesCreated: r.invites_created,
+        invitesUsed: r.invites_used,
+      }))
+    },
+  })
+}
+
+export interface AdminExerciseStat {
+  exerciseId: string
+  slug: string | null
+  name: string
+  muscleGroup: string
+  equipment: string
+  isCustom: boolean
+  workouts: number
+  athletes: number
+  sets: number
+  workoutsAllTime: number
+}
+
+export function useAdminExerciseStats(period: AdminPeriod) {
+  return useQuery({
+    queryKey: ['admin', 'exercise-stats', period],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<AdminExerciseStat[]> => {
+      const { data, error } = await supabase!.rpc('admin_exercise_stats', { p_days: period, p_tz: browserTimeZone() })
+      if (error) throw error
+      return data.map((r) => ({
+        exerciseId: r.exercise_id,
+        slug: r.slug ?? null,
+        name: r.name,
+        muscleGroup: r.muscle_group,
+        equipment: r.equipment,
+        isCustom: r.is_custom,
+        workouts: r.workouts,
+        athletes: r.athletes,
+        sets: r.sets,
+        workoutsAllTime: r.workouts_all_time,
+      }))
+    },
+  })
 }

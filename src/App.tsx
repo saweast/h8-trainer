@@ -41,6 +41,15 @@ const AdminUserPage = lazy(() => import('@/features/admin/AdminUserPage').then((
 const AdminContentPage = lazy(() =>
   import('@/features/admin/AdminContentPage').then((m) => ({ default: m.AdminContentPage })),
 )
+const AdminRetentionPage = lazy(() =>
+  import('@/features/admin/AdminRetentionPage').then((m) => ({ default: m.AdminRetentionPage })),
+)
+const AdminTrainersPage = lazy(() =>
+  import('@/features/admin/AdminTrainersPage').then((m) => ({ default: m.AdminTrainersPage })),
+)
+const AdminExercisesPage = lazy(() =>
+  import('@/features/admin/AdminExercisesPage').then((m) => ({ default: m.AdminExercisesPage })),
+)
 const AdminAthletePage = lazy(() => import('@/features/admin/AdminAthletePage').then((m) => ({ default: m.AdminAthletePage })))
 const AdminWorkoutPage = lazy(() => import('@/features/admin/AdminWorkoutPage').then((m) => ({ default: m.AdminWorkoutPage })))
 const RequireAdmin = lazy(() => import('@/features/admin/RequireAdmin').then((m) => ({ default: m.RequireAdmin })))
@@ -88,6 +97,9 @@ export default function App() {
                       <Route path="users/:userId/clients/:athleteId" element={<AdminAthletePage />} />
                       <Route path="workouts/:workoutId" element={<AdminWorkoutPage />} />
                       <Route path="content" element={<AdminContentPage />} />
+                      <Route path="retention" element={<AdminRetentionPage />} />
+                      <Route path="trainers" element={<AdminTrainersPage />} />
+                      <Route path="exercises" element={<AdminExercisesPage />} />
                     </Route>
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>
