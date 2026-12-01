@@ -1270,5 +1270,199 @@
   },
   "announcements": {
     "dismiss": "Close announcement"
+  },
+  "achievements": {
+    "title": "Achievements",
+    "levelsCount": "{{earned}} of {{total}} levels",
+    "emptyHint": "Finish a workout to earn your first badge",
+    "earnedOn": "Earned {{date}}",
+    "unlocked_one": "New achievement!",
+    "unlocked_other": "New achievements!",
+    "unlockedHint": "Keep it up! See what's next.",
+    "andMore": "and {{count}} more",
+    "nice": "Nice!",
+    "all": "All achievements",
+    "categories": {
+      "start": "Getting started",
+      "workouts": "Workouts",
+      "consistency": "Consistency",
+      "volume": "Volume",
+      "records": "Records",
+      "strength": "Strength",
+      "variety": "Variety",
+      "time": "Time",
+      "trainer": "With a trainer",
+      "secret": "Secret"
+    },
+    "levels": {
+      "bronze": "Bronze",
+      "silver": "Silver",
+      "gold": "Gold",
+      "platinum": "Platinum",
+      "diamond": "Diamond"
+    },
+    "items": {
+      "first_workout": {
+        "name": "First step",
+        "desc": "Finish your first workout"
+      },
+      "first_pr": {
+        "name": "First record",
+        "desc": "Beat your best in an exercise"
+      },
+      "profile_complete": {
+        "name": "Nice to meet you",
+        "desc": "Add your sex and height in the profile and log your weight in body measurements"
+      },
+      "custom_exercise": {
+        "name": "My own exercise",
+        "desc": "Create a custom exercise"
+      },
+      "workouts": {
+        "name": "Regular",
+        "desc": "Finish {{n}} workouts"
+      },
+      "weekly_streak": {
+        "name": "Streak",
+        "desc_one": "{{n}} week in a row with at least one workout",
+        "desc_other": "{{n}} weeks in a row with at least one workout"
+      },
+      "perfect_week": {
+        "name": "Perfect week",
+        "desc_one": "A week (Mon–Sun) with 3+ workouts",
+        "desc_other": "{{n}} weeks with 3+ workouts"
+      },
+      "perfect_month": {
+        "name": "Perfect month",
+        "desc": "{{n}} workouts in a calendar month"
+      },
+      "comeback": {
+        "name": "Comeback",
+        "desc": "Get back to training after a break of 30+ days"
+      },
+      "anniversary": {
+        "name": "A year with us",
+        "desc": "Train {{n}} days after your first workout"
+      },
+      "volume_total": {
+        "name": "Heavy lifter",
+        "desc": "Lift {{n}} t in total",
+        "levels": {
+          "1": "Car",
+          "2": "Elephant",
+          "3": "Blue whale",
+          "4": "Airliner",
+          "5": "Eiffel Tower"
+        }
+      },
+      "volume_workout": {
+        "name": "Heavy day",
+        "desc": "Lift {{n}} t in one workout"
+      },
+      "reps_total": {
+        "name": "Reps",
+        "desc": "Do {{n}} reps in total"
+      },
+      "prs": {
+        "name": "Record breaker",
+        "desc": "Set {{n}} records"
+      },
+      "pr_month": {
+        "name": "Hot month",
+        "desc": "{{n}} records in a calendar month"
+      },
+      "pr_spree": {
+        "name": "Records all round",
+        "desc": "Records in {{n}} different exercises in one workout"
+      },
+      "plates_bench": {
+        "name": "Plates: bench",
+        "desc": "Barbell bench press {{n}} kg"
+      },
+      "plates_squat": {
+        "name": "Plates: squat",
+        "desc": "Barbell squat {{n}} kg"
+      },
+      "plates_deadlift": {
+        "name": "Plates: deadlift",
+        "desc": "Deadlift {{n}} kg"
+      },
+      "bodyweight": {
+        "name": "Bodyweight",
+        "desc_one": "Reach one goal: bench 1×, squat 1.5× or deadlift 2× your body weight",
+        "desc_other": "Reach {{n}} goals: bench 1×, squat 1.5×, deadlift 2× your body weight"
+      },
+      "sbd_total": {
+        "name": "Big three",
+        "desc": "Best estimated 1RMs in squat, bench and deadlift add up to {{n}} kg"
+      },
+      "pull_ups": {
+        "name": "Pull-up bar",
+        "desc": "{{n}} pull-ups in one set"
+      },
+      "push_ups": {
+        "name": "Push-ups",
+        "desc": "{{n}} push-ups in one set"
+      },
+      "explorer": {
+        "name": "Explorer",
+        "desc": "Try {{n}} different exercises"
+      },
+      "full_body": {
+        "name": "Full body",
+        "desc": "In one week, train chest, back, shoulders, legs, arms and core"
+      },
+      "leg_day": {
+        "name": "Don't skip leg day",
+        "desc": "{{n}} workouts with leg exercises"
+      },
+      "early_bird": {
+        "name": "Early bird",
+        "desc": "{{n}} workouts started before 7:00"
+      },
+      "night_owl": {
+        "name": "Night owl",
+        "desc": "{{n}} workouts started after 21:00"
+      },
+      "weekend": {
+        "name": "Weekend warrior",
+        "desc": "Train on both Saturday and Sunday of the same week"
+      },
+      "group_workout": {
+        "name": "Team player",
+        "desc": "Take part in a group workout"
+      },
+      "plan_discipline": {
+        "name": "Discipline",
+        "desc": "{{n}} workouts from your trainer's plan"
+      },
+      "mentor": {
+        "name": "Mentor",
+        "desc": "Your clients finished {{n}} workouts"
+      },
+      "ten_by_ten": {
+        "name": "10×10",
+        "desc": "10 working sets of 10+ reps in one exercise in a workout"
+      },
+      "midnight": {
+        "name": "Midnight",
+        "desc": "Start a workout before midnight and finish it after"
+      }
+    }
+  },
+  "aboutMe": {
+    "title": "About me",
+    "hint": "For achievements and leaderboards. Only you and your trainer see it. All optional.",
+    "sex": "Sex",
+    "female": "Female",
+    "male": "Male",
+    "height": "Height, cm",
+    "birthYear": "Year of birth",
+    "weightHint": "Weight is in body measurements",
+    "saved": "Saved",
+    "invalid": {
+      "height": "Height: 100 to 250 cm",
+      "year": "Year of birth: from 1920, age 13 or older"
+    }
   }
 }

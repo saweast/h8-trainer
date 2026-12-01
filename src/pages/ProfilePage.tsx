@@ -10,12 +10,14 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DeleteAccountDrawer } from '@/features/account/DeleteAccountDrawer'
+import { AchievementsCard } from '@/features/achievements/AchievementsCard'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAuth } from '@/features/auth/authContext'
 import { useAdminBadges } from '@/features/admin/api'
 import { useDataExport } from '@/features/export/useDataExport'
 import { TrainerApprovedHint, TrainerRequestCard } from '@/features/trainerRequest/TrainerRequestCard'
 import { useMode } from '@/features/mode/modeContext'
+import { AboutMeCard } from '@/features/profile/AboutMeCard'
 import { currentLanguage, type Language } from '@/i18n'
 
 type ThemeChoice = 'dark' | 'light' | 'system'
@@ -50,6 +52,8 @@ export function ProfilePage() {
           {isDemo ? <p className="text-xs text-warning-text">{t('profile.demo')}</p> : null}
         </div>
       </div>
+
+      <AchievementsCard athleteId={athleteId} />
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-medium text-muted-foreground">{t('profile.language')}</h2>
@@ -100,6 +104,8 @@ export function ProfilePage() {
       ) : (
         <TrainerRequestCard userId={user?.id} />
       )}
+
+      <AboutMeCard userId={user?.id} athleteId={athleteId} />
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-medium text-muted-foreground">{t('export.myData')}</h2>

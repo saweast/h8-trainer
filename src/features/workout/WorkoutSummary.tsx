@@ -14,6 +14,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { exerciseName } from '@/data/exercises'
+import { UnlockDrawer } from '@/features/achievements/UnlockDrawer'
+import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useExerciseMap } from '@/features/exercises/api'
 import { useIsMine, useSaveTemplate, useTemplate } from '@/features/templates/api'
 import { currentLanguage } from '@/i18n'
@@ -46,6 +48,8 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
   const navigate = useNavigate()
   const actions = useWorkoutActions(workout.id)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const { data: myAthleteId } = useMyAthleteId()
+  const isOwnWorkout = myAthleteId !== undefined && myAthleteId === workout.athleteId
 
   const isMine = useIsMine()
   const { data: template } = useTemplate(workout.templateId ?? undefined)
@@ -194,6 +198,8 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
       <Button asChild size="xl" className="mt-3 w-full">
         <Link to="/">{t('workout.home')}</Link>
       </Button>
+
+      {isOwnWorkout ? <UnlockDrawer athleteId={workout.athleteId} /> : null}
 
       <Drawer open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DrawerContent className="mx-auto max-w-md">

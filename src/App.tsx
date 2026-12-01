@@ -31,6 +31,9 @@ const ProgramEditorPage = lazy(() =>
   import('@/features/templates/ProgramEditorPage').then((m) => ({ default: m.ProgramEditorPage })),
 )
 const BodyPage = lazy(() => import('@/features/body/BodyPage').then((m) => ({ default: m.BodyPage })))
+const AchievementsPage = lazy(() =>
+  import('@/features/achievements/AchievementsPage').then((m) => ({ default: m.AchievementsPage })),
+)
 const ClientPage = lazy(() => import('@/features/trainer/ClientPage').then((m) => ({ default: m.ClientPage })))
 const InvitePage = lazy(() => import('@/features/trainer/InvitePage').then((m) => ({ default: m.InvitePage })))
 const AdminOverviewPage = lazy(() =>
@@ -102,6 +105,7 @@ export default function App() {
                     <Route path="trainer" element={<TrainerClientsPage />} />
                     <Route path="trainer/clients/:athleteId" element={<ClientPage />} />
                     <Route path="body" element={<BodyPage />} />
+                    <Route path="achievements" element={<AchievementsPage />} />
                     <Route path="invite/:code" element={<InvitePage />} />
                     <Route path="admin" element={<RequireAdmin />}>
                       <Route index element={<AdminOverviewPage />} />

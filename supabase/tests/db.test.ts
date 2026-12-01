@@ -131,8 +131,10 @@ describe('hardening', () => {
       'exercise_records',
       'finish_group_workout',
       'finish_workout',
+      'get_achievements',
       'get_invite',
       'last_performance',
+      'mark_achievements_seen',
       'mark_announcements_seen',
       'merge_clients',
       'my_announcements',
@@ -3160,5 +3162,214 @@ describe('announcements', () => {
 
     await asUser(admin.userId, (tx) => tx.query(`select public.admin_delete_announcement($1)`, [id]))
     expect(await rows(db, `select id from public.announcements where id = $1`, [id])).toEqual([])
+  })
+})
+
+describe('achievements', () => {
+  let athlete: { userId: string; athleteId: string }
+  let coach: { userId: string; athleteId: string }
+  let stranger: { userId: string; athleteId: string }
+  const slugIds = new Map<string, string>()
+
+  type SetSpec = [slug: string, weightKg: number, reps: number]
+  type Earned = { tier: number; earned_at: string; workout_id: string | null; seen: boolean }
+  type Achievement = { id: string; category: string; tiers: number[]; hidden: boolean; value: number | null; earned: Earned[] }
+
+  /** Logs a finished workout through the normal tables (the finish fires the achievements trigger). */
+  const logWorkout = (userId: string, athleteId: string, startedAt: string, sets: SetSpec[], minutes = 60) =>
+    asUser(userId, async (tx) => {
+      const [w] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workouts (athlete_id, title, started_at) values ($1, 'Тренування', $2) returning id`,
+        [athleteId, startedAt],
+      )
+      for (const [i, [slug, weight, reps]] of sets.entries()) {
+        const [we] = await rows<{ id: string }>(
+          tx,
+          `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, $3) returning id`,
+          [w.id, slugIds.get(slug), i],
+        )
+        await tx.query(
+          `insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 1, $2, $3, $4)`,
+          [we.id, weight, reps, startedAt],
+        )
+      }
+      await tx.query(`update public.workouts set finished_at = started_at + make_interval(mins => $2) where id = $1`, [w.id, minutes])
+      return w.id
+    })
+
+  const list = async (userId: string, athleteId: string) => {
+    const all = await asUser(userId, (tx) =>
+      rows<Achievement>(tx, `select id, category, tiers::float8[] as tiers, hidden, value::float8 as value, earned from public.get_achievements($1)`, [
+        athleteId,
+      ]),
+    )
+    return new Map(all.map((a) => [a.id, a]))
+  }
+
+  beforeAll(async () => {
+    athlete = await createUser('AchAthlete')
+    coach = await createUser('AchCoach')
+    stranger = await createUser('AchStranger')
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [coach.userId])
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [coach.userId, athlete.athleteId])
+    await db.query(`update public.profiles set timezone = 'Europe/Kyiv' where id = $1`, [athlete.userId])
+    for (const r of await rows<{ slug: string; id: string }>(db, `select slug, id from public.exercises where slug is not null`)) {
+      slugIds.set(r.slug, r.id)
+    }
+  })
+
+  it('keeps achievements behind the functions', async () => {
+    for (const sql of [
+      `select * from public.achievements`,
+      `select * from public.athlete_achievements`,
+      `insert into public.athlete_achievements (athlete_id, achievement_id, tier) values ('${athlete.athleteId}', 'workouts', 5)`,
+    ]) {
+      await expect(asUser(athlete.userId, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/)
+    }
+    await expect(
+      asUser(athlete.userId, (tx) => tx.query(`select private.evaluate_achievements($1)`, [athlete.athleteId])),
+    ).rejects.toThrow(/permission denied/)
+    await expect(asUser(stranger.userId, (tx) => tx.query(`select * from public.get_achievements($1)`, [athlete.athleteId]))).rejects.toThrow(
+      /athlete not found/,
+    )
+  })
+
+  it('awards levels when a workout is finished, dated to that workout', async () => {
+    const first = await logWorkout(athlete.userId, athlete.athleteId, '2026-10-05T08:00:00Z', [['barbell_bench_press', 60, 5]])
+    let a = await list(athlete.userId, athlete.athleteId)
+    expect(a.get('first_workout')!.earned).toMatchObject([{ tier: 1, workout_id: first, seen: false }])
+    expect(a.get('plates_bench')!.earned.map((e) => e.tier)).toEqual([1])
+    // The first time an exercise is logged is not a record.
+    expect(a.get('first_pr')!.earned).toEqual([])
+
+    const second = await logWorkout(athlete.userId, athlete.athleteId, '2026-10-07T08:00:00Z', [['barbell_bench_press', 62.5, 5]])
+    a = await list(athlete.userId, athlete.athleteId)
+    expect(a.get('first_pr')!.earned).toMatchObject([{ tier: 1, workout_id: second }])
+    expect(a.get('first_workout')!.earned[0].workout_id).toBe(first)
+    expect(a.get('plates_bench')!.value).toBe(62.5)
+    expect(a.get('workouts')).toMatchObject({ value: 2, tiers: [10, 50, 100, 500, 1000], earned: [] })
+  })
+
+  it('counts weekly streaks, perfect weeks and hours in the person’s time zone', async () => {
+    // 04:30 UTC is 07:30 in Kyiv in summer time and 06:30 in winter: only the winter one is "early".
+    await logWorkout(athlete.userId, athlete.athleteId, '2026-10-12T04:30:00Z', [['back_squat', 100, 5]])
+    await logWorkout(athlete.userId, athlete.athleteId, '2026-10-14T08:00:00Z', [['back_squat', 100, 5]])
+    await logWorkout(athlete.userId, athlete.athleteId, '2026-10-21T08:00:00Z', [['back_squat', 100, 5]])
+    await logWorkout(athlete.userId, athlete.athleteId, '2026-11-02T04:30:00Z', [['deadlift', 140, 3]])
+    const a = await list(athlete.userId, athlete.athleteId)
+    // weeks of Oct 5, 12, 19 and Nov 2: the gap breaks the run at 3
+    expect(a.get('weekly_streak')).toMatchObject({ value: 3, earned: [] })
+    expect(a.get('perfect_week')).toMatchObject({ value: 0 })
+    expect(a.get('early_bird')!.value).toBe(1)
+    expect(a.get('plates_squat')!.earned.map((e) => e.tier)).toEqual([1])
+    expect(a.get('plates_deadlift')!.earned.map((e) => e.tier)).toEqual([1, 2])
+    expect(a.get('sbd_total')!.value).toBeCloseTo(62.5 * (1 + 5 / 30) + 100 * (1 + 5 / 30) + 140 * (1 + 3 / 30), 0)
+
+    await logWorkout(athlete.userId, athlete.athleteId, '2026-10-27T08:00:00Z', [['back_squat', 100, 5]])
+    expect((await list(athlete.userId, athlete.athleteId)).get('weekly_streak')).toMatchObject({ value: 5, earned: [{ tier: 1 }] })
+  })
+
+  it('hides secret achievements until they are earned', async () => {
+    let a = await list(athlete.userId, athlete.athleteId)
+    expect(a.get('midnight')).toMatchObject({ hidden: true, value: null, earned: [] })
+    // 21:30 UTC = 23:30 in Kyiv, finished an hour later
+    await logWorkout(athlete.userId, athlete.athleteId, '2026-11-03T21:30:00Z', [['push_up', 0, 20]])
+    a = await list(athlete.userId, athlete.athleteId)
+    expect(a.get('midnight')).toMatchObject({ value: 1, earned: [{ tier: 1 }] })
+    expect(a.get('push_ups')!.value).toBe(20)
+  })
+
+  it('completes the profile with sex, height and a weigh-in, and checks lifts against body weight', async () => {
+    await asUser(athlete.userId, (tx) => tx.query(`update public.profiles set sex = 'female', height_cm = 168 where id = $1`, [athlete.userId]))
+    expect((await list(athlete.userId, athlete.athleteId)).get('profile_complete')!.earned).toEqual([])
+    await asUser(athlete.userId, (tx) =>
+      tx.query(`insert into public.body_measurements (athlete_id, measured_at, weight_kg) values ($1, '2026-10-01', 62)`, [athlete.athleteId]),
+    )
+    const a = await list(athlete.userId, athlete.athleteId)
+    expect(a.get('profile_complete')!.earned).toMatchObject([{ tier: 1, workout_id: null }])
+    // bench 62.5 ≥ 1×62, squat 100 ≥ 1.5×62, deadlift 140 ≥ 2×62
+    expect(a.get('bodyweight')!.value).toBe(3)
+    await expect(
+      asUser(athlete.userId, (tx) => tx.query(`update public.profiles set sex = 'other' where id = $1`, [athlete.userId])),
+    ).rejects.toThrow(/check/)
+    await expect(
+      asUser(athlete.userId, (tx) => tx.query(`update public.profiles set timezone = 'UTC' where id = $1`, [athlete.userId])),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('remembers the time zone the app reports, ignoring unknown names', async () => {
+    await asUser(stranger.userId, (tx) => tx.query(`select public.touch_activity('Europe/Warsaw')`))
+    await asUser(stranger.userId, (tx) => tx.query(`select public.touch_activity('Not/AZone')`))
+    const [p] = await rows(db, `select timezone from public.profiles where id = $1`, [stranger.userId])
+    expect(p).toEqual({ timezone: 'Europe/Warsaw' })
+  })
+
+  it('awards creating a custom exercise', async () => {
+    await asUser(stranger.userId, (tx) =>
+      tx.query(`insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Моя тяга', 'back', 'cable', $1)`, [
+        stranger.userId,
+      ]),
+    )
+    expect((await list(stranger.userId, stranger.athleteId)).get('custom_exercise')!.earned).toHaveLength(1)
+  })
+
+  it('shows a client’s achievements to their trainer, but only the client marks them seen', async () => {
+    const viaCoach = await list(coach.userId, athlete.athleteId)
+    expect(viaCoach.get('first_workout')!.earned).toHaveLength(1)
+    const [{ n: byCoach }] = await asUser(coach.userId, (tx) =>
+      rows<{ n: number }>(tx, `select public.mark_achievements_seen($1) as n`, [athlete.athleteId]),
+    )
+    expect(byCoach).toBe(0)
+    const [{ n: bySelf }] = await asUser(athlete.userId, (tx) =>
+      rows<{ n: number }>(tx, `select public.mark_achievements_seen($1) as n`, [athlete.athleteId]),
+    )
+    expect(bySelf).toBeGreaterThan(0)
+    const after = await list(athlete.userId, athlete.athleteId)
+    expect([...after.values()].flatMap((x) => x.earned).every((e) => e.seen)).toBe(true)
+  })
+
+  it('counts clients’ workouts towards the trainer’s mentor progress', async () => {
+    const a = await list(coach.userId, coach.athleteId)
+    // every workout the client logged so far (8), none of the trainer's own
+    expect(a.get('mentor')!.value).toBe(8)
+  })
+
+  it('backfills existing history with the original dates, already seen', async () => {
+    const original = await list(athlete.userId, athlete.athleteId)
+    await db.query(`delete from public.athlete_achievements where athlete_id = $1`, [athlete.athleteId])
+    // the same loop the migration runs over existing workouts
+    await db.query(
+      `select private.evaluate_achievements(w.athlete_id, w.id, true)
+       from (select athlete_id, id from public.workouts where athlete_id = $1 and finished_at is not null order by started_at, id) w`,
+      [athlete.athleteId],
+    )
+    await db.query(`select private.evaluate_achievements($1, null, true)`, [athlete.athleteId])
+    const again = await list(athlete.userId, athlete.athleteId)
+    for (const id of ['first_workout', 'first_pr', 'plates_deadlift', 'weekly_streak', 'midnight']) {
+      expect(again.get(id)!.earned.map(({ tier, workout_id }) => ({ tier, workout_id }))).toEqual(
+        original.get(id)!.earned.map(({ tier, workout_id }) => ({ tier, workout_id })),
+      )
+    }
+    expect([...again.values()].flatMap((x) => x.earned).every((e) => e.seen)).toBe(true)
+  })
+
+  it('never takes a level back when the workout is deleted', async () => {
+    const before = (await list(athlete.userId, athlete.athleteId)).get('first_workout')!.earned[0]
+    await asUser(athlete.userId, (tx) => tx.query(`delete from public.workouts where id = $1`, [before.workout_id]))
+    const after = (await list(athlete.userId, athlete.athleteId)).get('first_workout')!.earned
+    expect(after).toMatchObject([{ tier: 1, workout_id: null, earned_at: before.earned_at }])
+  })
+
+  it('moves achievements along when offline clients are merged, quietly', async () => {
+    const asCoach = <T,>(fn: (tx: Transaction) => Promise<T>) => asUser(coach.userId, fn)
+    const from = await asCoach(async (tx) => (await rows<{ id: string }>(tx, `select public.create_offline_client('Злиття А') as id`))[0].id)
+    const into = await asCoach(async (tx) => (await rows<{ id: string }>(tx, `select public.create_offline_client('Злиття Б') as id`))[0].id)
+    await logWorkout(coach.userId, from, '2026-11-10T09:00:00Z', [['barbell_bench_press', 100, 1]])
+    await asCoach((tx) => tx.query(`select public.merge_clients($1, $2)`, [from, into]))
+    const a = await list(coach.userId, into)
+    expect(a.get('first_workout')!.earned).toMatchObject([{ tier: 1 }])
+    expect(a.get('plates_bench')!.earned.map((e) => e.tier)).toEqual([1, 2])
+    expect([...a.values()].flatMap((x) => x.earned).every((e) => e.seen)).toBe(true)
   })
 })
