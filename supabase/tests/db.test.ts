@@ -92,6 +92,8 @@ describe('hardening', () => {
       'add_drop_set',
       'admin_actions_log',
       'admin_activity_series',
+      'admin_announcement_audience',
+      'admin_announcements',
       'admin_athlete_workouts',
       'admin_badges',
       'admin_block_user',
@@ -99,12 +101,14 @@ describe('hardening', () => {
       'admin_custom_exercises',
       'admin_data_quality',
       'admin_decide_trainer_request',
+      'admin_delete_announcement',
       'admin_delete_user',
       'admin_deletion_preview',
       'admin_exercise_stats',
       'admin_live_workouts',
       'admin_overview',
       'admin_retention_cohorts',
+      'admin_save_announcement',
       'admin_set_can_be_trainer',
       'admin_trainer_clients',
       'admin_trainer_requests',
@@ -123,12 +127,15 @@ describe('hardening', () => {
       'decline_link_request',
       'delete_my_account',
       'deletion_preview',
+      'dismiss_announcement',
       'exercise_records',
       'finish_group_workout',
       'finish_workout',
       'get_invite',
       'last_performance',
+      'mark_announcements_seen',
       'merge_clients',
+      'my_announcements',
       'my_link_requests',
       'next_plan_slot',
       'next_program_template',
@@ -2962,5 +2969,158 @@ describe('trainer requests', () => {
     await asUser(other.userId, (tx) => tx.query(`select public.request_trainer(null)`))
     await asUser(admin.userId, (tx) => tx.query(`select public.admin_set_can_be_trainer($1, true)`, [other.userId]))
     expect((await requestsOf(other.userId)).map((r) => r.status)).toEqual(['approved'])
+  })
+})
+
+describe('announcements', () => {
+  let admin: { userId: string; athleteId: string }
+  let trainerU: { userId: string; athleteId: string }
+  let client: { userId: string; athleteId: string }
+  let plain: { userId: string; athleteId: string }
+  let english: { userId: string; athleteId: string }
+
+  const save = (fields: Record<string, unknown>) =>
+    asUser(admin.userId, async (tx) => {
+      const f = {
+        id: null,
+        title: 'Оголошення',
+        body: '',
+        link_url: null,
+        link_label: null,
+        important: false,
+        audience: 'all',
+        users: [],
+        trainer: null,
+        lang: null,
+        starts_at: null,
+        ends_at: null,
+        ...fields,
+      }
+      const [{ id }] = await rows<{ id: string }>(
+        tx,
+        `select public.admin_save_announcement(
+           p_title => $1, p_body => $2, p_important => $3, p_audience => $4, p_id => $5, p_link_url => $6,
+           p_link_label => $7, p_audience_users => $8::uuid[], p_audience_trainer => $9, p_lang => $10,
+           p_starts_at => $11, p_ends_at => $12) as id`,
+        [f.title, f.body, f.important, f.audience, f.id, f.link_url, f.link_label, f.users, f.trainer, f.lang, f.starts_at, f.ends_at],
+      )
+      return id
+    })
+  const mine = (userId: string) =>
+    asUser(userId, (tx) => rows<{ id: string; title: string; seen: boolean }>(tx, `select id, title, seen from public.my_announcements()`))
+  const audience = (args: [string, string[], string | null, string | null]) =>
+    asUser(admin.userId, async (tx) => {
+      const [{ n }] = await rows<{ n: number }>(tx, `select public.admin_announcement_audience($1, $2::uuid[], $3, $4) as n`, args)
+      return n
+    })
+
+  beforeAll(async () => {
+    admin = await createUser('AnnAdmin')
+    trainerU = await createUser('AnnTrainer')
+    client = await createUser('AnnClient')
+    plain = await createUser('AnnPlain')
+    english = await createUser('AnnEnglish')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [trainerU.userId])
+    await db.query(`update public.profiles set locale = 'en' where id = $1`, [english.userId])
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [trainerU.userId, client.athleteId])
+  })
+
+  it('keeps announcements behind the functions', async () => {
+    for (const sql of [
+      `select * from public.admin_announcements()`,
+      `select public.admin_announcement_audience('all')`,
+      `select public.admin_delete_announcement(gen_random_uuid())`,
+      `select public.admin_save_announcement('x', '', false, 'all')`,
+    ]) {
+      await expect(asUser(plain.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+    await expect(asUser(plain.userId, (tx) => tx.query(`select * from public.announcements`))).rejects.toThrow(/permission denied/)
+    await expect(asUser(plain.userId, (tx) => tx.query(`select * from public.announcement_reads`))).rejects.toThrow(/permission denied/)
+  })
+
+  it('counts each kind of audience', async () => {
+    const trainers = await audience(['trainers', [], null, null])
+    const athletes = await audience(['athletes', [], null, null])
+    const everyone = await audience(['all', [], null, null])
+    expect(trainers + athletes).toBe(everyone)
+    expect(await audience(['users', [plain.userId, english.userId], null, null])).toBe(2)
+    expect(await audience(['trainer_clients', [], trainerU.userId, null])).toBe(1)
+    expect(await audience(['users', [plain.userId, english.userId], null, 'en'])).toBe(1)
+  })
+
+  it('shows each announcement only to its audience and only within its window', async () => {
+    const forTrainers = await save({ title: 'Тренерам', audience: 'trainers' })
+    const forClients = await save({ title: 'Клієнтам Ann', audience: 'trainer_clients', trainer: trainerU.userId })
+    const forPlain = await save({ title: 'Особисто', audience: 'users', users: [plain.userId] })
+    const forEnglish = await save({ title: 'English only', lang: 'en' })
+    const later = await save({ title: 'Завтра', starts_at: new Date(Date.now() + 86_400_000).toISOString() })
+    const over = await save({
+      title: 'Минуло',
+      starts_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      ends_at: new Date(Date.now() - 86_400_000).toISOString(),
+    })
+
+    const ids = (list: { id: string }[]) => list.map((a) => a.id)
+    const tIds = ids(await mine(trainerU.userId))
+    const cIds = ids(await mine(client.userId))
+    const pIds = ids(await mine(plain.userId))
+    const eIds = ids(await mine(english.userId))
+    expect(tIds).toContain(forTrainers)
+    expect(cIds).not.toContain(forTrainers)
+    expect(cIds).toContain(forClients)
+    expect(pIds).not.toContain(forClients)
+    expect(pIds).toContain(forPlain)
+    expect(cIds).not.toContain(forPlain)
+    expect(eIds).toContain(forEnglish)
+    expect(pIds).not.toContain(forEnglish)
+    for (const list of [tIds, cIds, pIds, eIds]) {
+      expect(list).not.toContain(later)
+      expect(list).not.toContain(over)
+    }
+  })
+
+  it('lets people dismiss regular announcements but not important ones, and counts views', async () => {
+    const regular = await save({ title: 'Звичайне', audience: 'users', users: [plain.userId, client.userId] })
+    const important = await save({ title: 'Техроботи', important: true, audience: 'users', users: [plain.userId, client.userId] })
+
+    await asUser(plain.userId, (tx) => tx.query(`select public.mark_announcements_seen($1::uuid[])`, [[regular, important]]))
+    await asUser(plain.userId, (tx) => tx.query(`select public.dismiss_announcement($1)`, [regular]))
+    await expect(asUser(plain.userId, (tx) => tx.query(`select public.dismiss_announcement($1)`, [important]))).rejects.toThrow(
+      /important announcements stay/,
+    )
+    // Someone outside the audience can't touch it.
+    await expect(asUser(english.userId, (tx) => tx.query(`select public.dismiss_announcement($1)`, [regular]))).rejects.toThrow(
+      /not found/,
+    )
+    await asUser(english.userId, (tx) => tx.query(`select public.mark_announcements_seen($1::uuid[])`, [[regular]]))
+
+    const list = await mine(plain.userId)
+    expect(list.map((a) => a.id)).not.toContain(regular)
+    expect(list.find((a) => a.id === important)).toMatchObject({ seen: true })
+    expect(list.findIndex((a) => a.id === important)).toBe(0)
+
+    const stats = await asUser(admin.userId, (tx) =>
+      rows<{ id: string; audience_size: number; seen: number; dismissed: number }>(
+        tx,
+        `select id, audience_size, seen, dismissed from public.admin_announcements() where id = any($1)`,
+        [[regular, important]],
+      ),
+    )
+    expect(stats.find((s) => s.id === regular)).toMatchObject({ audience_size: 2, seen: 1, dismissed: 1 })
+    expect(stats.find((s) => s.id === important)).toMatchObject({ audience_size: 2, seen: 1, dismissed: 0 })
+  })
+
+  it('accepts only https or in-app links and keeps saved fields consistent', async () => {
+    await expect(save({ link_url: '//evil.example', link_label: 'x' })).rejects.toThrow(/check/)
+    await expect(save({ link_url: 'javascript:alert(1)', link_label: 'x' })).rejects.toThrow(/check/)
+    const id = await save({ title: 'З посиланням', link_url: '/profile', link_label: '', audience: 'users', users: [plain.userId] })
+    // An empty label falls back to the link itself; switching audience clears the old list.
+    await save({ id, title: 'З посиланням', link_url: '/profile', link_label: '', audience: 'all' })
+    const [row] = await rows(db, `select link_url, link_label, audience, audience_users from public.announcements where id = $1`, [id])
+    expect(row).toEqual({ link_url: '/profile', link_label: '/profile', audience: 'all', audience_users: [] })
+
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_delete_announcement($1)`, [id]))
+    expect(await rows(db, `select id from public.announcements where id = $1`, [id])).toEqual([])
   })
 })

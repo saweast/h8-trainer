@@ -513,7 +513,9 @@
       "deleteTitle": "Delete account: {{name}}",
       "deleteHint": "Deleted at once and for good. The log keeps only what was removed, not the name.",
       "deleted": "Account deleted",
-      "error": "Couldn't do that"
+      "error": "Couldn't do that",
+      "notifyClients": "Notify clients",
+      "notifyFirst": "You can notify this trainer's clients with an announcement first."
     },
     "badgeBlocked": "blocked",
     "requests": {
@@ -537,6 +539,55 @@
       "status_declined": "Declined {{date}} · {{by}}: {{reason}}",
       "status_cancelled": "Cancelled by the user {{date}}",
       "status_pending": "Pending"
+    },
+    "announcements": {
+      "title": "Announcements",
+      "subtitle": "Messages in the app",
+      "hint": "Messages to everyone, trainers, chosen people or a trainer's clients.",
+      "new": "New",
+      "edit": "Announcement",
+      "editorHint": "A regular one shows on the home screen and can be closed; an important one shows on every screen until it ends.",
+      "empty": "No announcements yet",
+      "emptyHint": "Create the first one with “New”.",
+      "status_active": "Showing now",
+      "status_scheduled": "Scheduled",
+      "status_ended": "Ended",
+      "important": "Important",
+      "importantHint": "Shows on every screen and can't be closed (for example, maintenance).",
+      "from": "from {{date}}",
+      "stats": "Audience {{audience}} · seen by {{seen}} ({{pct}}%) · closed by {{dismissed}}",
+      "titleField": "Title",
+      "bodyField": "Text",
+      "linkUrl": "Link",
+      "linkLabel": "Button text",
+      "audience": "To",
+      "audience_all": "Everyone",
+      "audience_trainers": "Trainers",
+      "audience_athletes": "Non-trainers",
+      "audience_users": "Chosen people",
+      "audience_trainer_clients": "A trainer's clients",
+      "audience_users_n_one": "{{count}} person",
+      "audience_users_n_other": "{{count}} people",
+      "audience_trainer_clients_of": "Clients of {{name}}",
+      "lang": "Interface language",
+      "langAny": "Any",
+      "startsAt": "Start",
+      "endsAt": "End (optional)",
+      "windowHint": "No start — right away; no end — until you delete it.",
+      "preview": "What people see",
+      "reach_one": "Reaches {{count}} person now",
+      "reach_other": "Reaches {{count}} people now",
+      "needTitle": "Enter a title",
+      "badLink": "Link: https://… or an app path starting with /",
+      "needUsers": "Add at least one person",
+      "needTrainer": "Choose a trainer",
+      "badWindow": "The end must be after the start",
+      "publish": "Publish",
+      "save": "Save",
+      "saved": "Saved",
+      "delete": "Delete announcement",
+      "deleteConfirm": "Yes, delete",
+      "deleted": "Announcement deleted"
     }
   },
   "templates": {
@@ -1209,5 +1260,8 @@
     "sent": "Request sent",
     "error": "That didn't work — try again",
     "approved": "Request approved — switch on “I'm a trainer” to work with clients."
+  },
+  "announcements": {
+    "dismiss": "Close announcement"
   }
 }

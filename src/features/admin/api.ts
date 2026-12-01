@@ -3,6 +3,7 @@ import type { Equipment, MuscleGroup } from '@/data/exercises'
 import type { DeletionPreview } from '@/features/account/api'
 import type { WorkoutSummary } from '@/features/workout/api'
 import type { CohortCell } from '@/lib/adminAnalytics'
+import type { AnnouncementAudience } from '@/lib/announcements'
 import type { ActivityDay, AdminPeriod } from '@/lib/adminSeries'
 import { browserTimeZone } from '@/lib/dates'
 import { supabase } from '@/lib/supabase'
@@ -915,6 +916,134 @@ export function useAdminBadges(enabled = true) {
       if (error) throw error
       const b = data as unknown as { trainer_requests: number }
       return { trainerRequests: b.trainer_requests }
+    },
+  })
+}
+
+// Announcements -------------------------------------------------------------------------------
+
+export interface AdminAnnouncement {
+  id: string
+  title: string
+  body: string
+  linkUrl: string | null
+  linkLabel: string | null
+  important: boolean
+  audience: AnnouncementAudience
+  audienceUsers: string[]
+  audienceTrainer: string | null
+  audienceTrainerName: string | null
+  lang: 'uk' | 'en' | null
+  startsAt: string
+  endsAt: string | null
+  createdByName: string | null
+  audienceSize: number
+  seen: number
+  dismissed: number
+}
+
+const announcementsKey = ['admin', 'announcements'] as const
+
+export function useAdminAnnouncements() {
+  return useQuery({
+    queryKey: announcementsKey,
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<AdminAnnouncement[]> => {
+      const { data, error } = await supabase!.rpc('admin_announcements')
+      if (error) throw error
+      return data.map((a) => ({
+        id: a.id,
+        title: a.title,
+        body: a.body ?? '',
+        linkUrl: a.link_url ?? null,
+        linkLabel: a.link_label ?? null,
+        important: a.important,
+        audience: a.audience as AnnouncementAudience,
+        audienceUsers: a.audience_users ?? [],
+        audienceTrainer: a.audience_trainer ?? null,
+        audienceTrainerName: a.audience_trainer_name ?? null,
+        lang: (a.lang as 'uk' | 'en' | null) ?? null,
+        startsAt: a.starts_at,
+        endsAt: a.ends_at ?? null,
+        createdByName: a.created_by_name ?? null,
+        audienceSize: a.audience_size,
+        seen: a.seen,
+        dismissed: a.dismissed,
+      }))
+    },
+  })
+}
+
+export interface AnnouncementDraft {
+  id: string | null
+  title: string
+  body: string
+  linkUrl: string
+  linkLabel: string
+  important: boolean
+  audience: AnnouncementAudience
+  audienceUsers: string[]
+  audienceTrainer: string | null
+  lang: 'uk' | 'en' | null
+  startsAt: string | null
+  endsAt: string | null
+}
+
+export function useSaveAnnouncement() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (d: AnnouncementDraft) => {
+      const { error } = await supabase!.rpc('admin_save_announcement', {
+        p_id: d.id ?? undefined,
+        p_title: d.title.trim(),
+        p_body: d.body.trim(),
+        p_important: d.important,
+        p_audience: d.audience,
+        p_link_url: d.linkUrl.trim() || undefined,
+        p_link_label: d.linkLabel.trim() || undefined,
+        p_audience_users: d.audience === 'users' ? d.audienceUsers : [],
+        p_audience_trainer: d.audience === 'trainer_clients' ? (d.audienceTrainer ?? undefined) : undefined,
+        p_lang: d.lang ?? undefined,
+        p_starts_at: d.startsAt ?? undefined,
+        p_ends_at: d.endsAt ?? undefined,
+      })
+      if (error) throw error
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: announcementsKey }),
+  })
+}
+
+export function useDeleteAnnouncement() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase!.rpc('admin_delete_announcement', { p_id: id })
+      if (error) throw error
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: announcementsKey }),
+  })
+}
+
+/** How many people the audience reaches right now (for the editor). */
+export function useAnnouncementAudience(
+  audience: AnnouncementAudience,
+  users: string[],
+  trainer: string | null,
+  lang: 'uk' | 'en' | null,
+) {
+  return useQuery({
+    queryKey: ['admin', 'announcement-audience', audience, users, trainer, lang],
+    enabled: Boolean(supabase),
+    staleTime: 30_000,
+    queryFn: async (): Promise<number> => {
+      const { data, error } = await supabase!.rpc('admin_announcement_audience', {
+        p_audience: audience,
+        p_users: audience === 'users' ? users : [],
+        p_trainer: audience === 'trainer_clients' ? (trainer ?? undefined) : undefined,
+        p_lang: lang ?? undefined,
+      })
+      if (error) throw error
+      return data
     },
   })
 }

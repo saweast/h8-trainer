@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Logo } from '@/components/common/Logo'
 import { UserAvatar } from '@/components/common/UserAvatar'
+import { AnnouncementBanner } from '@/features/announcements/AnnouncementBanner'
 import { useAuth } from '@/features/auth/authContext'
 import { useMode, type AppMode } from '@/features/mode/modeContext'
 import { BottomNav } from './BottomNav'
@@ -41,6 +42,7 @@ export function AppShell() {
         </div>
       </header>
       <main className="mx-auto w-full max-w-md px-4 pt-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+        <AnnouncementBanner />
         <Outlet />
       </main>
       <BottomNav />

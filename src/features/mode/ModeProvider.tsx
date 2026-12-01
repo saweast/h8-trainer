@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/authContext'
@@ -16,7 +16,7 @@ const MODE_KEY = 'h8.mode'
  * (athlete / trainer navigation) is a per-device preference.
  */
 export function ModeProvider({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const userId = isSupabaseConfigured ? user?.id : undefined
   const profile = useProfile(userId)
@@ -38,6 +38,13 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const { mutate } = updateProfile
+
+  // Keep profiles.locale in step with the interface language (announcements can target a language).
+  const language = i18n.resolvedLanguage === 'en' ? 'en' : 'uk'
+  const storedLocale = profile.data?.locale
+  useEffect(() => {
+    if (isSupabaseConfigured && storedLocale && storedLocale !== language) mutate({ locale: language })
+  }, [language, storedLocale, mutate])
   const setIsTrainer = useCallback(
     (value: boolean) => {
       if (!value) setMode('athlete')

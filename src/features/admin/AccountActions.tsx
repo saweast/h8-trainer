@@ -1,8 +1,8 @@
 import { format } from 'date-fns'
-import { Ban, ShieldOff, Trash2 } from 'lucide-react'
+import { Ban, Megaphone, ShieldOff, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
@@ -47,6 +47,7 @@ export function AccountActions({ user }: { user: AdminUserDetail }) {
       <h2 className="text-xs font-medium text-muted-foreground">{t('admin.account.title')}</h2>
       <div className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
         <p className="text-xs text-muted-foreground">{t('admin.account.hint')}</p>
+        {user.clientsCount ? <NotifyClientsButton trainerId={user.id} /> : null}
         <div className="grid grid-cols-2 gap-2">
           {user.blockedAt ? (
             <Button
@@ -157,6 +158,12 @@ function DeleteSheet({ user }: { user: AdminUserDetail }) {
         <DrawerDescription>{t('admin.account.deleteHint')}</DrawerDescription>
       </DrawerHeader>
       <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        {user.clientsCount ? (
+          <div className="flex flex-col gap-2 rounded-xl bg-secondary/60 p-3">
+            <p className="text-xs text-muted-foreground">{t('admin.account.notifyFirst')}</p>
+            <NotifyClientsButton trainerId={user.id} />
+          </div>
+        ) : null}
         {preview.isPending ? (
           <Skeleton className="h-32 rounded-xl" />
         ) : preview.data ? (
@@ -190,5 +197,18 @@ function DeleteSheet({ user }: { user: AdminUserDetail }) {
         </Button>
       </div>
     </>
+  )
+}
+
+/** Opens the announcement editor aimed at this trainer's clients (e.g. before a block or deletion). */
+function NotifyClientsButton({ trainerId }: { trainerId: string }) {
+  const { t } = useTranslation()
+  return (
+    <Button asChild variant="secondary" size="touch">
+      <Link to={`/admin/announcements?new=trainer_clients&trainer=${trainerId}`}>
+        <Megaphone aria-hidden />
+        {t('admin.account.notifyClients')}
+      </Link>
+    </Button>
   )
 }

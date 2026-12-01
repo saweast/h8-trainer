@@ -60,6 +60,9 @@ const AdminLogPage = lazy(() => import('@/features/admin/AdminLogPage').then((m)
 const AdminTrainerRequestsPage = lazy(() =>
   import('@/features/admin/AdminTrainerRequestsPage').then((m) => ({ default: m.AdminTrainerRequestsPage })),
 )
+const AdminAnnouncementsPage = lazy(() =>
+  import('@/features/admin/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage })),
+)
 const AdminAthletePage = lazy(() => import('@/features/admin/AdminAthletePage').then((m) => ({ default: m.AdminAthletePage })))
 const AdminWorkoutPage = lazy(() => import('@/features/admin/AdminWorkoutPage').then((m) => ({ default: m.AdminWorkoutPage })))
 const RequireAdmin = lazy(() => import('@/features/admin/RequireAdmin').then((m) => ({ default: m.RequireAdmin })))
@@ -114,6 +117,7 @@ export default function App() {
                       <Route path="quality" element={<AdminQualityPage />} />
                       <Route path="log" element={<AdminLogPage />} />
                       <Route path="requests" element={<AdminTrainerRequestsPage />} />
+                      <Route path="announcements" element={<AdminAnnouncementsPage />} />
                     </Route>
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>

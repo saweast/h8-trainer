@@ -9,6 +9,7 @@ import {
   GitMerge,
   History,
   Inbox,
+  Megaphone,
   Radio,
   ShieldCheck,
   Trophy,
@@ -248,6 +249,7 @@ export function AdminOverviewPage() {
           badge={badges.data?.trainerRequests || undefined}
         />
         <NavRow to="/admin/users" icon={Users} title={t('admin.usersTitle')} hint={t('admin.usersHint')} />
+        <NavRow to="/admin/announcements" icon={Megaphone} title={t('admin.announcements.title')} hint={t('admin.announcements.hint')} />
         <NavRow to="/admin/retention" icon={UserCheck} title={t('admin.retention.title')} hint={t('admin.retention.hint')} />
         <NavRow to="/admin/trainers" icon={Trophy} title={t('admin.trainers.title')} hint={t('admin.trainers.hint')} />
         <NavRow to="/admin/exercises" icon={Dumbbell} title={t('admin.exercises.title')} hint={t('admin.exercises.hint')} />
