@@ -122,7 +122,7 @@
     "themeSystem": "System",
     "trainerMode": "I'm a trainer",
     "trainerModeHint": "Adds a client list, session packages and logging workouts for clients.",
-    "trainerLocked": "You can become a trainer with an administrator’s permission.",
+    "trainerLocked": "You can become a trainer with the administrator's permission — send a request.",
     "signOut": "Sign out",
     "demo": "Demo mode",
     "saveError": "Couldn't save. Check your connection."
@@ -492,7 +492,9 @@
       "deleteUser_one": "Deleted a user's account ({{count}} workout)",
       "deleteUser_other": "Deleted a user's account ({{count}} workouts)",
       "deleteTrainer_one": "Deleted a trainer's account ({{count}} workout, clients without an account: {{clients}})",
-      "deleteTrainer_other": "Deleted a trainer's account ({{count}} workouts, clients without an account: {{clients}})"
+      "deleteTrainer_other": "Deleted a trainer's account ({{count}} workouts, clients without an account: {{clients}})",
+      "requestApproved": "Approved a trainer request: {{name}}",
+      "requestDeclined": "Declined a trainer request: {{name}} — “{{reason}}”"
     },
     "account": {
       "title": "Account",
@@ -513,7 +515,29 @@
       "deleted": "Account deleted",
       "error": "Couldn't do that"
     },
-    "badgeBlocked": "blocked"
+    "badgeBlocked": "blocked",
+    "requests": {
+      "title": "Trainer requests",
+      "subtitle": "Who wants to become a trainer",
+      "hint": "Approve or decline requests to become a trainer.",
+      "tabPending": "Pending",
+      "tabHistory": "History",
+      "emptyPending": "No new requests",
+      "emptyHistory": "No decisions yet",
+      "noMessage": "No description",
+      "sentOn": "Sent on {{date}}",
+      "decline": "Decline",
+      "approve": "Approve",
+      "approved": "Approved: {{name}} may now become a trainer",
+      "declined": "Request declined",
+      "declineTitle": "Decline request: {{name}}",
+      "declineHint": "They'll see the reason and can ask again in 7 days.",
+      "reasonPlaceholder": "For example: add which gym and how long you've worked",
+      "status_approved": "Approved {{date}} · {{by}}",
+      "status_declined": "Declined {{date}} · {{by}}: {{reason}}",
+      "status_cancelled": "Cancelled by the user {{date}}",
+      "status_pending": "Pending"
+    }
   },
   "templates": {
     "title": "Templates",
@@ -1169,5 +1193,21 @@
     "deleted": "Account deleted",
     "deleteError": "Couldn't delete the account",
     "lastAdmin": "You're the only admin — make someone else an admin first"
+  },
+  "trainerRequest": {
+    "pending": "Request sent on {{date}} — waiting for the administrator.",
+    "declined": "Request declined: {{reason}}",
+    "retryFrom": "You can ask again from {{date}}.",
+    "cancel": "Cancel request",
+    "ask": "Send a request",
+    "askAgain": "Send a request again",
+    "title": "Request to become a trainer",
+    "hint": "The administrator reviews the request. Once approved, you switch trainer mode on yourself in the profile.",
+    "about": "About you (optional)",
+    "aboutPlaceholder": "Gym, experience, who you train",
+    "send": "Send request",
+    "sent": "Request sent",
+    "error": "That didn't work — try again",
+    "approved": "Request approved — switch on “I'm a trainer” to work with clients."
   }
 }

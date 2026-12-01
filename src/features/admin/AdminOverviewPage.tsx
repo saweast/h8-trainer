@@ -8,6 +8,7 @@ import {
   FileStack,
   GitMerge,
   History,
+  Inbox,
   Radio,
   ShieldCheck,
   Trophy,
@@ -18,6 +19,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { CountBadge } from '@/components/common/CountBadge'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/common/PageHeader'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
@@ -32,6 +34,7 @@ import { dateLocale } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import {
   fetchAdminWorkoutsExport,
+  useAdminBadges,
   useAdminActivitySeries,
   useAdminLiveWorkouts,
   useAdminOverview,
@@ -120,6 +123,7 @@ export function AdminOverviewPage() {
   const overview = useAdminOverview(period)
   const series = useAdminActivitySeries(period)
   const live = useAdminLiveWorkouts()
+  const badges = useAdminBadges()
   const now = useNow(30_000)
   const num = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'uk-UA')
   const day = (d: string) => format(parseDay(d), 'd MMM', { locale: dateLocale(lang) })
@@ -236,6 +240,13 @@ export function AdminOverviewPage() {
       )}
 
       <nav className="flex flex-col divide-y rounded-2xl border bg-card" aria-label={t('admin.overview.sections')}>
+        <NavRow
+          to="/admin/requests"
+          icon={Inbox}
+          title={t('admin.requests.title')}
+          hint={t('admin.requests.hint')}
+          badge={badges.data?.trainerRequests || undefined}
+        />
         <NavRow to="/admin/users" icon={Users} title={t('admin.usersTitle')} hint={t('admin.usersHint')} />
         <NavRow to="/admin/retention" icon={UserCheck} title={t('admin.retention.title')} hint={t('admin.retention.hint')} />
         <NavRow to="/admin/trainers" icon={Trophy} title={t('admin.trainers.title')} hint={t('admin.trainers.hint')} />
@@ -251,7 +262,7 @@ export function AdminOverviewPage() {
   )
 }
 
-function NavRow({ to, icon: Icon, title, hint }: { to: string; icon: typeof Users; title: string; hint: string }) {
+function NavRow({ to, icon: Icon, title, hint, badge }: { to: string; icon: typeof Users; title: string; hint: string; badge?: number }) {
   return (
     <Link to={to} className="flex items-center gap-3 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-secondary/50">
       <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -259,6 +270,7 @@ function NavRow({ to, icon: Icon, title, hint }: { to: string; icon: typeof User
         <p className="text-sm font-medium">{title}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
       </div>
+      {badge ? <CountBadge count={badge} /> : null}
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
     </Link>
   )

@@ -32,6 +32,10 @@ export function AdminLogPage() {
         return a.details.allowed ? t('admin.log.allow', { name: a.targetName ?? '—' }) : t('admin.log.deny', { name: a.targetName ?? '—' })
       case 'block_user':
         return t('admin.log.block', { name: a.targetName ?? '—', reason: String(a.details.reason ?? '') })
+      case 'trainer_request':
+        return a.details.approved
+          ? t('admin.log.requestApproved', { name: a.targetName ?? '—' })
+          : t('admin.log.requestDeclined', { name: a.targetName ?? '—', reason: String(a.details.reason ?? '') })
       case 'unblock_user':
         return t('admin.log.unblock', { name: a.targetName ?? '—' })
       case 'delete_user':
