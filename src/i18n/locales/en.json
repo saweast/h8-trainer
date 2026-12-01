@@ -1499,6 +1499,8 @@
     "show": "Show",
     "optIn": "Show me in leaderboards",
     "optInHint": "Others will see your name, photo and results and can find you with filters by sex, weight class, height and age — never the exact values.",
+    "needWeight": "Add your weight",
+    "needWeightHint": "Without a weigh-in you are not on the “× body weight” board or in weight classes.",
     "empty": "Nobody here yet",
     "emptyHint": "People who joined leaderboards and have results for this period will show up here.",
     "error": "Couldn't load the leaderboard",
