@@ -43,7 +43,9 @@ export function AchievementsPage() {
   const markSeen = useMarkAchievementsSeen(athleteId)
   const [open, setOpen] = useState<Achievement | null>(null)
 
-  const visible = useMemo(() => (data ?? []).filter((a) => isVisible(a, { isTrainer: canBeTrainer })), [data, canBeTrainer])
+  // a client's page shows their trainer-only badges only once earned
+  const isTrainer = isMine && canBeTrainer
+  const visible = useMemo(() => (data ?? []).filter((a) => isVisible(a, { isTrainer })), [data, isTrainer])
   const totals = levelTotals(visible)
   const hasUnseen = isMine && visible.some((a) => a.earned.some((e) => !e.seen))
 

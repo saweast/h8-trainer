@@ -1,8 +1,9 @@
 import { CalendarDays, ChartLine, ClipboardList, Dumbbell, House, User, Users, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { NavLink } from 'react-router'
+import { NavLink, useLocation } from 'react-router'
 import { useUnseenFeedback } from '@/features/feedback/api'
 import { useMode } from '@/features/mode/modeContext'
+import { extraTabPaths, isUnder } from '@/lib/navMatch'
 import { cn } from '@/lib/utils'
 
 interface NavItem {
@@ -17,6 +18,8 @@ export function BottomNav() {
   const { t } = useTranslation()
   const { mode } = useMode()
   const { unseen } = useUnseenFeedback()
+  const { pathname, search } = useLocation()
+  const extra = extraTabPaths(mode === 'trainer' ? 'trainer' : 'athlete', search)
 
   const items: NavItem[] =
     mode === 'trainer'
@@ -45,7 +48,9 @@ export function BottomNav() {
               className={({ isActive }) =>
                 cn(
                   'flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
-                  isActive ? 'text-lime-text dark:text-lime' : 'text-muted-foreground hover:text-foreground',
+                  isActive || isUnder(pathname, extra[to] ?? [])
+                    ? 'text-lime-text dark:text-lime'
+                    : 'text-muted-foreground hover:text-foreground',
                 )
               }
             >
