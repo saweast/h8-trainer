@@ -1,7 +1,7 @@
-import { ArrowLeft, ChevronDown, Medal, SlidersHorizontal, Users, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Medal, Scale, SlidersHorizontal, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Chip } from '@/components/common/Chip'
 import { EmptyState } from '@/components/common/EmptyState'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
@@ -9,7 +9,9 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { exerciseName } from '@/data/exercises'
+import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAuth } from '@/features/auth/authContext'
+import { useBodyMeasurements } from '@/features/body/api'
 import { useExerciseMap } from '@/features/exercises/api'
 import { ExercisePicker } from '@/features/exercises/ExercisePicker'
 import { currentLanguage } from '@/i18n'
@@ -22,6 +24,7 @@ import {
   activeFilterCount,
   defaultPeriod,
   metricFor,
+  needsBodyWeight,
   type Board,
   type LeaderboardFilters,
   type LeaderboardMetric,
@@ -67,6 +70,12 @@ export function LeaderboardPage() {
   const exerciseId = board === 'strength' ? strengthExercise : board === 'volume' ? volumeExercise : null
   const metric = metricFor(board, strength)
   const exercise = exerciseId ? map.get(exerciseId) : undefined
+
+  // Boards that place people by body weight leave out anyone without a weigh-in: say so.
+  const { data: myAthleteId } = useMyAthleteId()
+  const weighs = needsBodyWeight(metric, filters)
+  const { data: body } = useBodyMeasurements(weighs ? myAthleteId : undefined)
+  const noWeight = weighs && body !== undefined && !body.some((e) => e.weightKg !== null)
 
   const { data, isPending, isError } = useLeaderboard(
     { metric, exerciseId, period, filters },
@@ -162,6 +171,20 @@ export function LeaderboardPage() {
       </div>
 
       {optedIn === false ? <LeaderboardOptIn userId={user?.id} /> : null}
+
+      {noWeight ? (
+        <Link
+          to="/body"
+          className="flex items-center gap-3 rounded-2xl border border-warning/40 bg-warning-muted p-4 transition-colors hover:bg-warning-muted/70"
+        >
+          <Scale className="size-5 shrink-0 text-warning-text" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">{t('leaderboard.needWeight')}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t('leaderboard.needWeightHint')}</p>
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </Link>
+      ) : null}
 
       {data?.rows.length ? (
         <section className="flex flex-col gap-2">

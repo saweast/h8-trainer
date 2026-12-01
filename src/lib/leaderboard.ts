@@ -94,3 +94,8 @@ export function defaultPeriod(board: Board): Period {
 export function metricFor(board: Board, strength: StrengthMetric): LeaderboardMetric {
   return board === 'strength' ? strength : board
 }
+
+/** Boards that place people by body weight: without a weigh-in the caller isn't on them. */
+export function needsBodyWeight(metric: LeaderboardMetric, filters: LeaderboardFilters): boolean {
+  return metric === 'relative' || filters.weightClass !== null
+}

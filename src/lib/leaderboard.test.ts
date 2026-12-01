@@ -5,6 +5,7 @@ import {
   defaultPeriod,
   groupLabel,
   metricFor,
+  needsBodyWeight,
   weightClass,
   weightClassLabel,
   weightClasses,
@@ -55,5 +56,12 @@ describe('board choices', () => {
     expect(metricFor('volume', 'e1rm')).toBe('volume')
     expect(defaultPeriod('strength')).toBe('all')
     expect(defaultPeriod('workouts')).toBe('month')
+  })
+
+  it('knows which boards need a weigh-in', () => {
+    expect(needsBodyWeight('relative', NO_FILTERS)).toBe(true)
+    expect(needsBodyWeight('e1rm', { ...NO_FILTERS, weightClass: 'm83' })).toBe(true)
+    expect(needsBodyWeight('e1rm', NO_FILTERS)).toBe(false)
+    expect(needsBodyWeight('volume', { ...NO_FILTERS, sex: 'male' })).toBe(false)
   })
 })
