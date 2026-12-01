@@ -25,12 +25,22 @@ interface ExercisePickerProps {
   /** Several exercises at once, for a superset: numbered in the order tapped. */
   multiple?: boolean
   onPickMany?: (exercises: Exercise[]) => void
+  /** Only the shared catalog: no custom exercises and no "create" (e.g. for leaderboards). */
+  catalogOnly?: boolean
 }
 
 /** A superset needs at least this many exercises. */
 const MIN_MANY = 2
 
-export function ExercisePicker({ open, onOpenChange, onPick, athleteId, multiple = false, onPickMany }: ExercisePickerProps) {
+export function ExercisePicker({
+  open,
+  onOpenChange,
+  onPick,
+  athleteId,
+  multiple = false,
+  onPickMany,
+  catalogOnly = false,
+}: ExercisePickerProps) {
   const { t } = useTranslation()
   const lang = currentLanguage()
   const { data: exercises, isPending } = useExercises()
@@ -47,11 +57,12 @@ export function ExercisePicker({ open, onOpenChange, onPick, athleteId, multiple
   const list = useMemo(() => {
     const items = (exercises ?? []).filter(
       (e) =>
+        (!catalogOnly || e.slug !== null) &&
         (!muscle || e.muscle === muscle) &&
         namesMatch([exerciseName(e, 'uk'), exerciseName(e, 'en')], deferredQuery),
     )
     return items.sort((a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang))
-  }, [exercises, muscle, deferredQuery, lang])
+  }, [exercises, muscle, deferredQuery, lang, catalogOnly])
 
   const close = (next: boolean) => {
     onOpenChange(next)
@@ -238,6 +249,8 @@ export function ExercisePicker({ open, onOpenChange, onPick, athleteId, multiple
                   </Button>
                 </div>
               </div>
+            ) : catalogOnly ? (
+              <div className="pb-[calc(0.75rem+env(safe-area-inset-bottom))]" />
             ) : (
               <div className="border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
                 <Button variant="secondary" size="touch" className="w-full" onClick={() => setCreating(true)}>

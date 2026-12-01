@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartLine, EllipsisVertical, SearchX, Table2, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChartLine, ChevronRight, EllipsisVertical, Medal, SearchX, Table2, Trash2 } from 'lucide-react'
 import { format } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -138,6 +138,17 @@ export function ExerciseDetailPage() {
 
       {exercise && (!athleteId || !isPending) ? (
         <ExerciseGuideSection key={exercise.id} exercise={exercise} defaultOpen={rows.length === 0} />
+      ) : null}
+
+      {exercise?.slug && !params.get('athlete') ? (
+        <Link
+          to={`/leaderboard?exercise=${exercise.id}`}
+          className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary/50"
+        >
+          <Medal className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="flex-1">{t('leaderboard.forExercise')}</span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </Link>
       ) : null}
 
       {athleteId && isPending ? (

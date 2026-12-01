@@ -990,6 +990,7 @@ export type Database = {
           id: string
           is_admin: boolean
           is_trainer: boolean
+          leaderboard_opt_in: boolean
           locale: string
           sex: string | null
           timezone: string | null
@@ -1007,6 +1008,7 @@ export type Database = {
           id: string
           is_admin?: boolean
           is_trainer?: boolean
+          leaderboard_opt_in?: boolean
           locale?: string
           sex?: string | null
           timezone?: string | null
@@ -1023,6 +1025,7 @@ export type Database = {
           id?: string
           is_admin?: boolean
           is_trainer?: boolean
+          leaderboard_opt_in?: boolean
           locale?: string
           sex?: string | null
           timezone?: string | null
@@ -2125,6 +2128,28 @@ export type Database = {
           reps: number
           weight_kg: number
           workout_id: string
+        }[]
+      }
+      leaderboard: {
+        Args: {
+          p_age?: string
+          p_exercise?: string
+          p_height?: string
+          p_limit?: number
+          p_metric: string
+          p_period?: string
+          p_scope?: string
+          p_sex?: string
+          p_tz?: string
+          p_weight_class?: string
+        }
+        Returns: {
+          avatar_url: string
+          display_name: string
+          is_me: boolean
+          place: number
+          total: number
+          value: number
         }[]
       }
       mark_achievements_seen: { Args: { p_athlete: string }; Returns: number }

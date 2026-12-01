@@ -17,6 +17,7 @@ import { useAdminBadges } from '@/features/admin/api'
 import { useDataExport } from '@/features/export/useDataExport'
 import { TrainerApprovedHint, TrainerRequestCard } from '@/features/trainerRequest/TrainerRequestCard'
 import { useMode } from '@/features/mode/modeContext'
+import { LeaderboardOptIn } from '@/features/leaderboard/LeaderboardOptIn'
 import { AboutMeCard } from '@/features/profile/AboutMeCard'
 import { currentLanguage, type Language } from '@/i18n'
 
@@ -106,6 +107,7 @@ export function ProfilePage() {
       )}
 
       <AboutMeCard userId={user?.id} athleteId={athleteId} />
+      {isDemo ? null : <LeaderboardOptIn userId={user?.id} className="-mt-2" />}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-medium text-muted-foreground">{t('export.myData')}</h2>
