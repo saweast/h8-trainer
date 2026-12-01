@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { exerciseName } from '@/data/exercises'
+import { AchievementsCard } from '@/features/achievements/AchievementsCard'
 import { useAuth } from '@/features/auth/authContext'
 import { useExerciseMap } from '@/features/exercises/api'
 import { useMemberships, type Membership } from '@/features/memberships/api'
@@ -230,7 +231,8 @@ export function ClientPage() {
         <TabsContent value="history" className="mt-3">
           {recent?.length ? <WorkoutList workouts={recent} /> : <p className="py-6 text-center text-sm text-muted-foreground">{t('trainer.noWorkouts')}</p>}
         </TabsContent>
-        <TabsContent value="progress" className="mt-3">
+        <TabsContent value="progress" className="mt-3 flex flex-col gap-3">
+          <AchievementsCard athleteId={athleteId} forClient />
           <ClientProgress athleteId={athleteId} />
         </TabsContent>
         <TabsContent value="plan" className="mt-3 flex flex-col gap-5">

@@ -1275,6 +1275,7 @@
     "title": "Achievements",
     "levelsCount": "{{earned}} of {{total}} levels",
     "emptyHint": "Finish a workout to earn your first badge",
+    "emptyClient": "None yet — they come with workouts",
     "earnedOn": "Earned {{date}}",
     "unlocked_one": "New achievement!",
     "unlocked_other": "New achievements!",
