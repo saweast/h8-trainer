@@ -128,6 +128,7 @@ describe('hardening', () => {
       'delete_my_account',
       'deletion_preview',
       'dismiss_announcement',
+      'end_streak_pause',
       'exercise_records',
       'finish_group_workout',
       'finish_workout',
@@ -148,8 +149,10 @@ describe('hardening', () => {
       'save_program',
       'save_template',
       'start_group_workout',
+      'start_streak_pause',
       'start_workout_from_plan',
       'start_workout_from_template',
+      'streak_status',
       'touch_activity',
       'trainer_clients_overview',
       'trainer_feedback_feed',
@@ -3598,5 +3601,109 @@ describe('seasonal achievements', () => {
     expect(s.get('new_year')!.value).toBe(2)
     expect(s.get('new_year')!.earned.map((e) => e.tier)).toEqual([1])
     expect(s.get('independence_day')).toMatchObject({ value: 1, earned: [{ tier: 1 }] })
+  })
+})
+
+describe('streak pause', () => {
+  let me: { userId: string; athleteId: string }
+  let outsider: { userId: string; athleteId: string }
+
+  // Dates in UTC (the person's time zone below), relative to this week's Monday.
+  const DAY = 86_400_000
+  const now = new Date()
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const monday = todayUtc - ((new Date(todayUtc).getUTCDay() + 6) % 7) * DAY
+  const day = (fromMonday: number) => new Date(monday + fromMonday * DAY).toISOString().slice(0, 10)
+  const today = new Date(todayUtc).toISOString().slice(0, 10)
+
+  type Status = {
+    current: number
+    best: number
+    this_week: boolean
+    paused_now: boolean
+    pause: { id: string; starts_on: string; ends_on: string; reason: string } | null
+  }
+  const status = async () => {
+    const [{ s }] = await asUser(me.userId, (tx) => rows<{ s: Status }>(tx, `select public.streak_status($1) as s`, [me.athleteId]))
+    return s
+  }
+  const pause = (from: string, to: string, who = me) =>
+    asUser(who.userId, async (tx) => {
+      const [{ id }] = await rows<{ id: string }>(tx, `select public.start_streak_pause($1, $2, $3, 'injury') as id`, [
+        me.athleteId,
+        from,
+        to,
+      ])
+      return id
+    })
+  const train = (date: string) =>
+    asUser(me.userId, async (tx) => {
+      const [w] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workouts (athlete_id, title, started_at) values ($1, 'Тренування', $2) returning id`,
+        [me.athleteId, `${date}T09:00:00Z`],
+      )
+      const [we] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`,
+        [w.id, benchId],
+      )
+      await tx.query(`insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 1, 40, 10, now())`, [
+        we.id,
+      ])
+      await tx.query(`update public.workouts set finished_at = started_at + interval '1 hour' where id = $1`, [w.id])
+    })
+
+  beforeAll(async () => {
+    me = await createUser('Pauser')
+    outsider = await createUser('PauseOutsider')
+    await db.query(`update public.profiles set timezone = 'UTC' where id = $1`, [me.userId])
+    // trained three and two weeks ago, nothing last week
+    await train(day(-21))
+    await train(day(-14))
+  })
+
+  it('keeps pauses behind the functions and for the person or their trainer only', async () => {
+    await expect(asUser(me.userId, (tx) => tx.query(`select * from public.streak_pauses`))).rejects.toThrow(/permission denied/)
+    await expect(pause(day(-5), day(-3), outsider)).rejects.toThrow(/athlete not found/)
+    await expect(asUser(outsider.userId, (tx) => tx.query(`select public.streak_status($1)`, [me.athleteId]))).rejects.toThrow(
+      /athlete not found/,
+    )
+  })
+
+  it('breaks the streak over an empty week, and a pause bridges it', async () => {
+    expect(await status()).toMatchObject({ current: 0, best: 2, this_week: false, pause: null })
+
+    await pause(day(-5), day(-3))
+    expect(await status()).toMatchObject({ current: 2, best: 2, this_week: false, paused_now: false })
+
+    await train(today)
+    expect(await status()).toMatchObject({ current: 3, best: 3, this_week: true })
+    const [weekly] = await asUser(me.userId, (tx) =>
+      rows<{ value: number }>(tx, `select value::float8 as value from public.get_achievements($1) where id = 'weekly_streak'`, [me.athleteId]),
+    )
+    expect(weekly.value).toBe(3)
+  })
+
+  it('allows up to 90 days, from two weeks back, without overlaps', async () => {
+    await expect(pause(day(-30), day(-28))).rejects.toThrow(/out of range/)
+    await expect(pause(today, new Date(todayUtc + 90 * DAY).toISOString().slice(0, 10))).rejects.toThrow(/out of range/)
+    await expect(pause(day(-4), day(1))).rejects.toThrow(/overlaps/)
+  })
+
+  it('ends an active pause today and drops one that has not started', async () => {
+    const active = await pause(today, new Date(todayUtc + 10 * DAY).toISOString().slice(0, 10))
+    expect(await status()).toMatchObject({ paused_now: true, pause: { id: active, starts_on: today } })
+    await asUser(me.userId, (tx) => tx.query(`select public.end_streak_pause($1)`, [active]))
+    expect((await status()).pause).toMatchObject({ id: active, ends_on: today })
+
+    const later = new Date(todayUtc + 20 * DAY).toISOString().slice(0, 10)
+    const planned = await pause(later, new Date(todayUtc + 25 * DAY).toISOString().slice(0, 10))
+    await asUser(me.userId, (tx) => tx.query(`select public.end_streak_pause($1)`, [planned]))
+    const [{ n }] = await rows<{ n: number }>(db, `select count(*)::int as n from public.streak_pauses where id = $1`, [planned])
+    expect(n).toBe(0)
+    await expect(asUser(outsider.userId, (tx) => tx.query(`select public.end_streak_pause($1)`, [active]))).rejects.toThrow(
+      /pause not found/,
+    )
   })
 })

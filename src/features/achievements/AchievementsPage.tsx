@@ -27,6 +27,7 @@ import { dateLocale } from '@/lib/dates'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import { AchievementIcon } from './AchievementBadge'
+import { StreakCard } from './StreakCard'
 import { useAchievementText } from './useAchievementText'
 import { useAchievements, useMarkAchievementsSeen } from './api'
 
@@ -79,6 +80,8 @@ export function AchievementsPage() {
           </p>
         ) : null}
       </div>
+
+      <StreakCard athleteId={athleteId} />
 
       {data ? (
         ACHIEVEMENT_CATEGORIES.map((category) => {

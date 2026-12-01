@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Achievement, AchievementCategory, EarnedLevel } from '@/lib/achievements'
+import type { PauseReason, StreakStatus } from '@/lib/streak'
 import { supabase } from '@/lib/supabase'
 
 export const achievementsKey = (athleteId: string | undefined) => ['achievements', athleteId] as const
@@ -48,5 +49,74 @@ export function useMarkAchievementsSeen(athleteId: string | undefined) {
       )
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: achievementsKey(athleteId) }),
+  })
+}
+
+const streakKey = (athleteId: string | undefined) => ['streak', athleteId] as const
+
+interface StreakRow {
+  current: number
+  best: number
+  this_week: boolean
+  paused_now: boolean
+  pause: { id: string; starts_on: string; ends_on: string; reason: PauseReason } | null
+  today: string
+}
+
+/** Current and best weekly streak, this week's state and the active or next pause. */
+export function useStreakStatus(athleteId: string | undefined) {
+  return useQuery({
+    queryKey: streakKey(athleteId),
+    enabled: Boolean(supabase && athleteId),
+    staleTime: 60_000,
+    queryFn: async (): Promise<StreakStatus> => {
+      const { data, error } = await supabase!.rpc('streak_status', { p_athlete: athleteId! })
+      if (error) throw error
+      const r = data as unknown as StreakRow
+      return {
+        current: r.current,
+        best: r.best,
+        thisWeek: r.this_week,
+        pausedNow: r.paused_now,
+        pause: r.pause ? { id: r.pause.id, startsOn: r.pause.starts_on, endsOn: r.pause.ends_on, reason: r.pause.reason } : null,
+        today: r.today,
+      }
+    },
+  })
+}
+
+function useRefreshStreak(athleteId: string | undefined) {
+  const queryClient = useQueryClient()
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: streakKey(athleteId) })
+    // a pause dated back can join two runs into a longer streak
+    void queryClient.invalidateQueries({ queryKey: achievementsKey(athleteId) })
+  }
+}
+
+export function useStartPause(athleteId: string | undefined) {
+  const refresh = useRefreshStreak(athleteId)
+  return useMutation({
+    mutationFn: async (p: { startsOn: string; endsOn: string; reason: PauseReason }) => {
+      const { error } = await supabase!.rpc('start_streak_pause', {
+        p_athlete: athleteId!,
+        p_starts_on: p.startsOn,
+        p_ends_on: p.endsOn,
+        p_reason: p.reason,
+      })
+      if (error) throw error
+    },
+    onSuccess: refresh,
+  })
+}
+
+export function useEndPause(athleteId: string | undefined) {
+  const refresh = useRefreshStreak(athleteId)
+  return useMutation({
+    mutationFn: async (pauseId: string) => {
+      const { error } = await supabase!.rpc('end_streak_pause', { p_id: pauseId })
+      if (error) throw error
+    },
+    onSuccess: refresh,
   })
 }
