@@ -142,7 +142,7 @@ function invalidateAfter(queryClient: QueryClient, athleteIds: string[]) {
   void queryClient.invalidateQueries({ queryKey: ['trainer-clients'] })
   for (const athleteId of athleteIds) {
     for (const key of [activeWorkoutKey(athleteId), recentWorkoutsKey(athleteId)]) void queryClient.invalidateQueries({ queryKey: key })
-    for (const key of ['exercise-records', 'last-performance', 'workouts-range', 'exercise-sessions', 'achievements']) {
+    for (const key of ['exercise-records', 'last-performance', 'workouts-range', 'exercise-sessions', 'achievements', 'streak']) {
       void queryClient.invalidateQueries({ queryKey: [key, athleteId] })
     }
   }

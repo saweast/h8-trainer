@@ -1151,6 +1151,52 @@ export type Database = {
           },
         ]
       }
+      streak_pauses: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          created_by: string | null
+          ends_on: string
+          id: string
+          reason: string
+          starts_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          created_by?: string | null
+          ends_on: string
+          id?: string
+          reason: string
+          starts_on: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string
+          id?: string
+          reason?: string
+          starts_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "streak_pauses_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "streak_pauses_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       template_exercises: {
         Row: {
           exercise_id: string
@@ -2067,6 +2113,7 @@ export type Database = {
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: Json }
       deletion_preview: { Args: Record<PropertyKey, never>; Returns: Json }
       dismiss_announcement: { Args: { p_id: string }; Returns: undefined }
+      end_streak_pause: { Args: { p_id: string }; Returns: undefined }
       exercise_records: {
         Args: { p_athlete: string; p_exclude_workout?: string }
         Returns: {
@@ -2225,6 +2272,15 @@ export type Database = {
         }
         Returns: string
       }
+      start_streak_pause: {
+        Args: {
+          p_athlete: string
+          p_ends_on: string
+          p_reason: string
+          p_starts_on: string
+        }
+        Returns: string
+      }
       start_workout_from_plan: {
         Args: {
           p_day: string
@@ -2243,6 +2299,7 @@ export type Database = {
         }
         Returns: string
       }
+      streak_status: { Args: { p_athlete: string }; Returns: Json }
       touch_activity: { Args: { p_tz?: string }; Returns: undefined }
       trainer_clients_overview: {
         Args: Record<PropertyKey, never>

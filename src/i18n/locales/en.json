@@ -1463,6 +1463,37 @@
       }
     }
   },
+  "streak": {
+    "current": "Streak",
+    "best": "Best",
+    "weeks_one": "{{count}} week",
+    "weeks_other": "{{count}} weeks",
+    "thisWeekDone": "This week counts",
+    "thisWeekPending": "Train by Sunday to keep the streak",
+    "startHint": "Train every week to grow a streak",
+    "pausedUntil": "Paused until {{date}}: weeks without workouts don't break the streak",
+    "pausePlanned": "Pause from {{from}} to {{to}}",
+    "pause": "Pause the streak",
+    "endPause": "End pause",
+    "cancelPause": "Cancel pause",
+    "pauseTitle": "Pause the streak",
+    "pauseHint": "A paused week without workouts neither breaks the streak nor counts in it. Up to 90 days; can start up to 2 weeks back.",
+    "reason": "Reason",
+    "reasons": {
+      "injury": "Injury",
+      "illness": "Illness",
+      "vacation": "Vacation",
+      "other": "Other"
+    },
+    "from": "From",
+    "to": "To",
+    "startPause": "Pause",
+    "range": "A pause is up to 90 days and starts no earlier than 2 weeks ago",
+    "overlap": "Overlaps another pause",
+    "saveError": "Couldn't save. Check your connection.",
+    "started": "Streak paused",
+    "ended": "Pause ended"
+  },
   "aboutMe": {
     "title": "About me",
     "hint": "For achievements and leaderboards. Only you and your trainer see the exact values. All optional.",

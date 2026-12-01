@@ -682,6 +682,7 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
       void queryClient.invalidateQueries({ queryKey: ['plan-next-slot'] })
       void queryClient.invalidateQueries({ queryKey: ['exercise-sessions', athleteId] })
       void queryClient.invalidateQueries({ queryKey: ['achievements', athleteId] })
+      void queryClient.invalidateQueries({ queryKey: ['streak', athleteId] })
     },
   })
 
