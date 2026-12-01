@@ -50,6 +50,33 @@ export type Database = {
           },
         ]
       }
+      achievements: {
+        Row: {
+          category: string
+          hidden: boolean
+          id: string
+          metric: string
+          sort: number
+          tiers: number[]
+        }
+        Insert: {
+          category: string
+          hidden?: boolean
+          id: string
+          metric: string
+          sort: number
+          tiers: number[]
+        }
+        Update: {
+          category?: string
+          hidden?: boolean
+          id?: string
+          metric?: string
+          sort?: number
+          tiers?: number[]
+        }
+        Relationships: []
+      }
       admin_actions: {
         Row: {
           action: string
@@ -245,6 +272,62 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      athlete_achievements: {
+        Row: {
+          achievement_id: string
+          athlete_id: string
+          earned_at: string
+          seen_at: string | null
+          tier: number
+          workout_id: string | null
+        }
+        Insert: {
+          achievement_id: string
+          athlete_id: string
+          earned_at?: string
+          seen_at?: string | null
+          tier: number
+          workout_id?: string | null
+        }
+        Update: {
+          achievement_id?: string
+          athlete_id?: string
+          earned_at?: string
+          seen_at?: string | null
+          tier?: number
+          workout_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_achievements_achievement_id_fkey"
+            columns: ["achievement_id"]
+            isOneToOne: false
+            referencedRelation: "achievements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_achievements_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_achievements_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_achievements_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workout_summaries"
             referencedColumns: ["id"]
           },
         ]
@@ -878,38 +961,50 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          birth_year: number | null
           can_be_trainer: boolean
           created_at: string
           display_name: string
           feedback_seen_at: string | null
+          height_cm: number | null
           id: string
           is_admin: boolean
           is_trainer: boolean
           locale: string
+          sex: string | null
+          timezone: string | null
           updated_at: string
         }
         Insert: {
           avatar_url?: string | null
+          birth_year?: number | null
           can_be_trainer?: boolean
           created_at?: string
           display_name?: string
           feedback_seen_at?: string | null
+          height_cm?: number | null
           id: string
           is_admin?: boolean
           is_trainer?: boolean
           locale?: string
+          sex?: string | null
+          timezone?: string | null
           updated_at?: string
         }
         Update: {
           avatar_url?: string | null
+          birth_year?: number | null
           can_be_trainer?: boolean
           created_at?: string
           display_name?: string
           feedback_seen_at?: string | null
+          height_cm?: number | null
           id?: string
           is_admin?: boolean
           is_trainer?: boolean
           locale?: string
+          sex?: string | null
+          timezone?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -1958,6 +2053,17 @@ export type Database = {
           finished_at: string
         }[]
       }
+      get_achievements: {
+        Args: { p_athlete: string }
+        Returns: {
+          category: string
+          earned: Json
+          hidden: boolean
+          id: string
+          tiers: number[]
+          value: number
+        }[]
+      }
       get_invite: {
         Args: { p_code: string }
         Returns: {
@@ -1983,6 +2089,7 @@ export type Database = {
           workout_id: string
         }[]
       }
+      mark_achievements_seen: { Args: { p_athlete: string }; Returns: number }
       mark_announcements_seen: { Args: { p_ids: string[] }; Returns: undefined }
       merge_clients: {
         Args: { p_from: string; p_into: string }

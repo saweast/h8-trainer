@@ -49,6 +49,17 @@
   --color-warning-text: var(--warning-text);
   --color-danger-muted: var(--danger-muted);
   --color-danger-text: var(--danger-text);
+  /* achievement levels: solid (icon, ring) + tinted surface */
+  --color-level-bronze: var(--level-bronze);
+  --color-level-bronze-muted: var(--level-bronze-muted);
+  --color-level-silver: var(--level-silver);
+  --color-level-silver-muted: var(--level-silver-muted);
+  --color-level-gold: var(--level-gold);
+  --color-level-gold-muted: var(--level-gold-muted);
+  --color-level-platinum: var(--level-platinum);
+  --color-level-platinum-muted: var(--level-platinum-muted);
+  --color-level-diamond: var(--level-diamond);
+  --color-level-diamond-muted: var(--level-diamond-muted);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -101,6 +112,16 @@
   --warning-text: #92400e;
   --danger-muted: #fee2e2;
   --danger-text: #991b1b;
+  --level-bronze: #b45309;
+  --level-bronze-muted: #fdecd8;
+  --level-silver: #64748b;
+  --level-silver-muted: #eef2f6;
+  --level-gold: #ca8a04;
+  --level-gold-muted: #fef9c3;
+  --level-platinum: #0e7490;
+  --level-platinum-muted: #cffafe;
+  --level-diamond: #7c3aed;
+  --level-diamond-muted: #ede9fe;
 }
 
 /* Dark theme (default) */
@@ -144,6 +165,16 @@
   --warning-text: #fcd34d;
   --danger-muted: #3f1212;
   --danger-text: #fca5a5;
+  --level-bronze: #e0975c;
+  --level-bronze-muted: #3a2414;
+  --level-silver: #cbd5e1;
+  --level-silver-muted: #2a2f37;
+  --level-gold: #facc15;
+  --level-gold-muted: #3a3205;
+  --level-platinum: #67e8f9;
+  --level-platinum-muted: #0f3338;
+  --level-diamond: #c4b5fd;
+  --level-diamond-muted: #2e1f57;
 }
 
 @layer base {
