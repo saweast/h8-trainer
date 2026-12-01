@@ -1750,10 +1750,7 @@ export type Database = {
         Args: { p_approve: boolean; p_id: string; p_reason?: string }
         Returns: undefined
       }
-      admin_delete_announcement: {
-        Args: { p_id: string }
-        Returns: undefined
-      }
+      admin_delete_announcement: { Args: { p_id: string }; Returns: undefined }
       admin_delete_user: { Args: { p_user: string }; Returns: Json }
       admin_deletion_preview: { Args: { p_user: string }; Returns: Json }
       admin_exercise_stats: {
@@ -1986,10 +1983,7 @@ export type Database = {
           workout_id: string
         }[]
       }
-      mark_announcements_seen: {
-        Args: { p_ids: string[] }
-        Returns: undefined
-      }
+      mark_announcements_seen: { Args: { p_ids: string[] }; Returns: undefined }
       merge_clients: {
         Args: { p_from: string; p_into: string }
         Returns: string
