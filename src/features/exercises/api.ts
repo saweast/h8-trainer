@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Equipment, MuscleGroup } from '@/data/exercises'
 import { useAuth } from '@/features/auth/authContext'
 import { supabase } from '@/lib/supabase'
@@ -15,40 +15,48 @@ export interface Exercise {
   /** Custom exercises only: the owner's own guide. Catalog guides ship with the app. */
   description: string | null
   videoUrl: string | null
+  /** The owner deleted it while it was still in use: hidden from lists and pickers, kept for history. */
+  archived: boolean
 }
 
 export const exercisesKey = ['exercises'] as const
 
-/** Global catalog + my custom exercises + those of my trainers/clients (RLS decides). */
+/** Global catalog + my custom exercises + those of my trainers/clients (RLS decides), archived ones included. */
+const exercisesQuery = queryOptions({
+  queryKey: exercisesKey,
+  enabled: Boolean(supabase),
+  staleTime: 5 * 60_000,
+  queryFn: async (): Promise<Exercise[]> => {
+    const { data, error } = await supabase!
+      .from('exercises')
+      .select('id, slug, name, muscle_group, equipment, weight_step_kg, default_rest_s, owner_id, description, video_url, archived_at')
+    if (error) throw error
+    return data.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      name: r.name,
+      muscle: r.muscle_group,
+      equipment: r.equipment,
+      weightStepKg: Number(r.weight_step_kg),
+      defaultRestS: r.default_rest_s,
+      ownerId: r.owner_id,
+      description: r.description,
+      videoUrl: r.video_url,
+      archived: r.archived_at !== null,
+    }))
+  },
+})
+
+const activeOnly = (list: Exercise[]) => list.filter((e) => !e.archived)
+
+/** Exercises to pick from: archived ones left out. */
 export function useExercises() {
-  return useQuery({
-    queryKey: exercisesKey,
-    enabled: Boolean(supabase),
-    staleTime: 5 * 60_000,
-    queryFn: async (): Promise<Exercise[]> => {
-      const { data, error } = await supabase!
-        .from('exercises')
-        .select('id, slug, name, muscle_group, equipment, weight_step_kg, default_rest_s, owner_id, description, video_url')
-        .is('archived_at', null)
-      if (error) throw error
-      return data.map((r) => ({
-        id: r.id,
-        slug: r.slug,
-        name: r.name,
-        muscle: r.muscle_group,
-        equipment: r.equipment,
-        weightStepKg: Number(r.weight_step_kg),
-        defaultRestS: r.default_rest_s,
-        ownerId: r.owner_id,
-        description: r.description,
-        videoUrl: r.video_url,
-      }))
-    },
-  })
+  return useQuery({ ...exercisesQuery, select: activeOnly })
 }
 
+/** Every exercise by id, archived ones too, so past workouts, templates and plans still resolve. */
 export function useExerciseMap() {
-  const query = useExercises()
+  const query = useQuery(exercisesQuery)
   const map = new Map((query.data ?? []).map((e) => [e.id, e]))
   return { ...query, map }
 }
@@ -90,6 +98,7 @@ export function useCreateExercise() {
         ownerId: user!.id,
         description: input.description?.trim() || null,
         videoUrl: input.videoUrl || null,
+        archived: false,
       }
     },
     onSuccess: (exercise) => {
@@ -120,6 +129,37 @@ export function useUpdateExerciseGuide() {
       queryClient.setQueryData<Exercise[]>(exercisesKey, (old) =>
         old?.map((e) => (e.id === id ? { ...e, description: description?.trim() || null, videoUrl: videoUrl || null } : e)),
       )
+    },
+  })
+}
+
+/** Postgres foreign_key_violation: a workout, template or plan still uses the row. */
+const FK_VIOLATION = '23503'
+
+/**
+ * The owner deletes a custom exercise. One still used by a workout, template or plan
+ * (anyone's: the foreign key sees rows RLS hides) is archived instead, so history keeps its name.
+ */
+export function useDeleteExercise() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string): Promise<'deleted' | 'archived'> => {
+      const { error } = await supabase!.from('exercises').delete().eq('id', id)
+      if (!error) return 'deleted'
+      if (error.code !== FK_VIOLATION) throw error
+      const { error: archiveError } = await supabase!
+        .from('exercises')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', id)
+      if (archiveError) throw archiveError
+      return 'archived'
+    },
+    onSuccess: (result, id) => {
+      queryClient.setQueryData<Exercise[]>(exercisesKey, (old) =>
+        result === 'deleted' ? old?.filter((e) => e.id !== id) : old?.map((e) => (e.id === id ? { ...e, archived: true } : e)),
+      )
+      // a full delete cascades to setup notes
+      if (result === 'deleted') void queryClient.invalidateQueries({ queryKey: ['exercise-settings'] })
     },
   })
 }
