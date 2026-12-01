@@ -88,6 +88,111 @@ export type Database = {
           },
         ]
       }
+      announcement_reads: {
+        Row: {
+          announcement_id: string
+          dismissed_at: string | null
+          seen_at: string
+          user_id: string
+        }
+        Insert: {
+          announcement_id: string
+          dismissed_at?: string | null
+          seen_at?: string
+          user_id: string
+        }
+        Update: {
+          announcement_id?: string
+          dismissed_at?: string | null
+          seen_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "announcement_reads_announcement_id_fkey"
+            columns: ["announcement_id"]
+            isOneToOne: false
+            referencedRelation: "announcements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "announcement_reads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      announcements: {
+        Row: {
+          audience: string
+          audience_trainer: string | null
+          audience_users: string[]
+          body: string
+          created_at: string
+          created_by: string | null
+          ends_at: string | null
+          id: string
+          important: boolean
+          lang: string | null
+          link_label: string | null
+          link_url: string | null
+          starts_at: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          audience?: string
+          audience_trainer?: string | null
+          audience_users?: string[]
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          id?: string
+          important?: boolean
+          lang?: string | null
+          link_label?: string | null
+          link_url?: string | null
+          starts_at?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          audience?: string
+          audience_trainer?: string | null
+          audience_users?: string[]
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          id?: string
+          important?: boolean
+          lang?: string | null
+          link_label?: string | null
+          link_url?: string | null
+          starts_at?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "announcements_audience_trainer_fkey"
+            columns: ["audience_trainer"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "announcements_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assignments: {
         Row: {
           assigned_at: string
@@ -1552,6 +1657,38 @@ export type Database = {
           workouts_with_trainer: number
         }[]
       }
+      admin_announcement_audience: {
+        Args: {
+          p_audience: string
+          p_lang?: string
+          p_trainer?: string
+          p_users?: string[]
+        }
+        Returns: number
+      }
+      admin_announcements: {
+        Args: never
+        Returns: {
+          audience: string
+          audience_size: number
+          audience_trainer: string
+          audience_trainer_name: string
+          audience_users: string[]
+          body: string
+          created_at: string
+          created_by_name: string
+          dismissed: number
+          ends_at: string
+          id: string
+          important: boolean
+          lang: string
+          link_label: string
+          link_url: string
+          seen: number
+          starts_at: string
+          title: string
+        }[]
+      }
       admin_athlete_workouts: {
         Args: { p_athlete: string; p_limit?: number }
         Returns: {
@@ -1613,6 +1750,10 @@ export type Database = {
         Args: { p_approve: boolean; p_id: string; p_reason?: string }
         Returns: undefined
       }
+      admin_delete_announcement: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       admin_delete_user: { Args: { p_user: string }; Returns: Json }
       admin_deletion_preview: { Args: { p_user: string }; Returns: Json }
       admin_exercise_stats: {
@@ -1659,6 +1800,23 @@ export type Database = {
           cohort_size: number
           week_index: number
         }[]
+      }
+      admin_save_announcement: {
+        Args: {
+          p_audience: string
+          p_audience_trainer?: string
+          p_audience_users?: string[]
+          p_body: string
+          p_ends_at?: string
+          p_id?: string
+          p_important: boolean
+          p_lang?: string
+          p_link_label?: string
+          p_link_url?: string
+          p_starts_at?: string
+          p_title: string
+        }
+        Returns: string
       }
       admin_set_can_be_trainer: {
         Args: { p_allowed: boolean; p_user: string }
@@ -1775,6 +1933,7 @@ export type Database = {
       decline_link_request: { Args: { p_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: Json }
       deletion_preview: { Args: never; Returns: Json }
+      dismiss_announcement: { Args: { p_id: string }; Returns: undefined }
       exercise_records: {
         Args: { p_athlete: string; p_exclude_workout?: string }
         Returns: {
@@ -1827,9 +1986,26 @@ export type Database = {
           workout_id: string
         }[]
       }
+      mark_announcements_seen: {
+        Args: { p_ids: string[] }
+        Returns: undefined
+      }
       merge_clients: {
         Args: { p_from: string; p_into: string }
         Returns: string
+      }
+      my_announcements: {
+        Args: never
+        Returns: {
+          body: string
+          id: string
+          important: boolean
+          link_label: string
+          link_url: string
+          seen: boolean
+          starts_at: string
+          title: string
+        }[]
       }
       my_link_requests: {
         Args: never
