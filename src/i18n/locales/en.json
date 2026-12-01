@@ -32,7 +32,8 @@
     "privacy": "By continuing, you agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.",
     "demoNotice": "The database isn't connected yet, so Google sign-in is unavailable. You can explore the interface in demo mode.",
     "demoEnter": "Open demo",
-    "error": "Couldn't sign in. Try again."
+    "error": "Couldn't sign in. Try again.",
+    "banned": "This account is blocked. If this is a mistake, write to us:"
   },
   "home": {
     "title": "Time to train",
@@ -280,7 +281,8 @@
       "sort_workouts": "Most workouts",
       "sort_name": "By name",
       "sortedBy": "Sorted: {{sort}}",
-      "switchHint": "the switch lets them become a trainer"
+      "switchHint": "the switch lets them become a trainer",
+      "filter_blocked": "Blocked"
     },
     "user": {
       "notFound": "User not found",
@@ -484,8 +486,34 @@
       "merge_other": "“{{source}}” → “{{target}}” ({{count}} workouts) — a merge, no longer used",
       "allow": "Allowed to be a trainer: {{name}}",
       "deny": "No longer allowed to be a trainer: {{name}}",
-      "other": "{{action}}: {{name}}"
-    }
+      "other": "{{action}}: {{name}}",
+      "block": "Blocked: {{name}} — “{{reason}}”",
+      "unblock": "Unblocked: {{name}}",
+      "deleteUser_one": "Deleted a user's account ({{count}} workout)",
+      "deleteUser_other": "Deleted a user's account ({{count}} workouts)",
+      "deleteTrainer_one": "Deleted a trainer's account ({{count}} workout, clients without an account: {{clients}})",
+      "deleteTrainer_other": "Deleted a trainer's account ({{count}} workouts, clients without an account: {{clients}})"
+    },
+    "account": {
+      "title": "Account",
+      "hint": "Blocking stops sign-in (data and trainer links stay). Deleting removes the account and its data for good.",
+      "block": "Block",
+      "unblock": "Unblock",
+      "delete": "Delete",
+      "blockedSince": "Blocked on {{date}}",
+      "blockTitle": "Block {{name}}",
+      "blockHint": "They won't be able to sign in and will see the reason. An open session ends within an hour.",
+      "reason": "Reason (the user will see it)",
+      "reasonPlaceholder": "For example: spam in comments",
+      "blockConfirm": "Block",
+      "blocked": "Account blocked",
+      "unblocked": "Account unblocked",
+      "deleteTitle": "Delete account: {{name}}",
+      "deleteHint": "Deleted at once and for good. The log keeps only what was removed, not the name.",
+      "deleted": "Account deleted",
+      "error": "Couldn't do that"
+    },
+    "badgeBlocked": "blocked"
   },
   "templates": {
     "title": "Templates",
@@ -1110,5 +1138,36 @@
     "done_one": "Exported {{count}} row",
     "done_other": "Exported {{count}} rows",
     "error": "Couldn't export the data"
+  },
+  "account": {
+    "blockedTitle": "Account blocked",
+    "blockedSince": "Blocked on {{date}}",
+    "blockedHelp": "If this is a mistake, write to us:",
+    "deleteTitle": "Delete account",
+    "deleteHint": "The account and its data are deleted at once and for good. They can't be restored.",
+    "willDelete": "Will be deleted",
+    "onlyProfile": "Only the profile — there's no other data",
+    "othersAffected": "How this affects other people",
+    "preview_workouts": "Finished workouts",
+    "preview_measurements": "Body measurements",
+    "preview_packages": "Packages and memberships",
+    "preview_templates": "Templates",
+    "preview_programs": "Programs",
+    "preview_plans": "Plans (client plans too)",
+    "preview_custom_exercises": "Custom exercises",
+    "preview_offline_clients": "Clients without an account",
+    "preview_offline_client_workouts": "Their workouts",
+    "preview_packages_sold": "Packages given to clients",
+    "preview_clients_with_account_one": "{{count}} client with an account will have no trainer; their workouts stay with them",
+    "preview_clients_with_account_other": "{{count}} clients with an account will have no trainer; their workouts stay with them",
+    "preview_exercises_copied_one": "{{count}} custom exercise is used by others — they keep a copy with the same name",
+    "preview_exercises_copied_other": "{{count}} custom exercises are used by others — they keep copies with the same names",
+    "exportFirst": "You can download your workouts and measurements as CSV first.",
+    "typeToConfirm": "To confirm, type “{{word}}”",
+    "confirmWord": "DELETE",
+    "deleteForever": "Delete forever",
+    "deleted": "Account deleted",
+    "deleteError": "Couldn't delete the account",
+    "lastAdmin": "You're the only admin — make someone else an admin first"
   }
 }

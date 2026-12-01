@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { captureAuthError } from './authError'
 import type { Database } from './db.types'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -6,6 +7,8 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 
 /** False until VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are set; the app then runs in demo mode. */
 export const isSupabaseConfigured = Boolean(url && key)
+
+if (isSupabaseConfigured) captureAuthError()
 
 export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
   ? createClient<Database>(url!, key!, {

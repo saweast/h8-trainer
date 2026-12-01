@@ -30,6 +30,16 @@ export function AdminLogPage() {
       }
       case 'set_can_be_trainer':
         return a.details.allowed ? t('admin.log.allow', { name: a.targetName ?? '—' }) : t('admin.log.deny', { name: a.targetName ?? '—' })
+      case 'block_user':
+        return t('admin.log.block', { name: a.targetName ?? '—', reason: String(a.details.reason ?? '') })
+      case 'unblock_user':
+        return t('admin.log.unblock', { name: a.targetName ?? '—' })
+      case 'delete_user':
+        // The account is gone and its name with it; only what was removed remains.
+        return t(a.details.was_trainer ? 'admin.log.deleteTrainer' : 'admin.log.deleteUser', {
+          count: Number(a.details.workouts ?? 0),
+          clients: Number(a.details.offline_clients ?? 0),
+        })
       default:
         return t('admin.log.other', { action: a.action, name: a.targetName ?? '—' })
     }

@@ -1,5 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Logo } from '@/components/common/Logo'
+import { useMyBlock } from '@/features/account/api'
+import { BlockedScreen } from '@/features/account/BlockedScreen'
 import { useAuth } from './authContext'
 
 const RETURN_KEY = 'h8.returnTo'
@@ -13,7 +15,8 @@ function readReturnTo(): string | null {
 }
 
 export function RequireAuth() {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
+  const { data: block } = useMyBlock(status === 'signedIn' ? user?.id : undefined)
   const location = useLocation()
 
   if (status === 'loading') {
@@ -33,6 +36,9 @@ export function RequireAuth() {
     }
     return <Navigate to="/login" replace state={{ from: path }} />
   }
+
+  // A blocked person sees why instead of the app (their session runs out within the hour).
+  if (block) return <BlockedScreen block={block} />
 
   const returnTo = readReturnTo()
   if (returnTo) {

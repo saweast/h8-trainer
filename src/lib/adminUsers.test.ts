@@ -40,6 +40,8 @@ describe('matchesFilter', () => {
     expect(matchesFilter(user('old', { lastOpenedOn: '2026-11-10' }), 'inactive', now)).toBe(true)
     expect(matchesFilter(user('recent', { lastOpenedOn: '2026-11-25' }), 'inactive', now)).toBe(false)
     expect(matchesFilter(user('x'), 'all', now)).toBe(true)
+    expect(matchesFilter(user('b', { blockedAt: new Date(2026, 10, 1).toISOString() }), 'blocked', now)).toBe(true)
+    expect(matchesFilter(user('ok'), 'blocked', now)).toBe(false)
   })
 })
 

@@ -1,4 +1,5 @@
 import { ChevronRight, Download, LayoutDashboard, Lock, LogOut } from 'lucide-react'
+import { useState } from 'react'
 import { useTheme } from 'next-themes'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -7,6 +8,7 @@ import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { DeleteAccountDrawer } from '@/features/account/DeleteAccountDrawer'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAuth } from '@/features/auth/authContext'
 import { useDataExport } from '@/features/export/useDataExport'
@@ -23,6 +25,7 @@ export function ProfilePage() {
   const navigate = useNavigate()
   const { data: athleteId } = useMyAthleteId()
   const dataExport = useDataExport({ athleteId, athleteUserId: user?.id ?? null, who: user?.displayName ?? '' })
+  const [deleting, setDeleting] = useState(false)
 
   const toggleTrainer = (value: boolean) => {
     setIsTrainer(value)
@@ -134,6 +137,15 @@ export function ProfilePage() {
         <LogOut aria-hidden />
         {t('profile.signOut')}
       </Button>
+
+      {isDemo ? null : (
+        <>
+          <Button variant="ghost" size="touch" className="text-[var(--danger-text)] hover:text-[var(--danger-text)]" onClick={() => setDeleting(true)}>
+            {t('account.deleteTitle')}
+          </Button>
+          <DeleteAccountDrawer open={deleting} onOpenChange={setDeleting} />
+        </>
+      )}
     </div>
   )
 }

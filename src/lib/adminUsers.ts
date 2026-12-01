@@ -10,10 +10,11 @@ export interface UserActivityFields {
   lastWorkoutAt: string | null
   /** "YYYY-MM-DD", local day of the last app open */
   lastOpenedOn: string | null
+  blockedAt?: string | null
 }
 
 export type UserSort = 'name' | 'newest' | 'active' | 'workouts'
-export type UserFilter = 'all' | 'trainers' | 'new' | 'inactive'
+export type UserFilter = 'all' | 'trainers' | 'new' | 'inactive' | 'blocked'
 
 /** No app open or workout for this many days = inactive. */
 export const INACTIVE_DAYS = 14
@@ -39,6 +40,8 @@ export function matchesFilter(u: UserActivityFields, filter: UserFilter, now: nu
       return u.isTrainer
     case 'new':
       return now - new Date(u.createdAt).getTime() <= NEW_DAYS * DAY_MS
+    case 'blocked':
+      return Boolean(u.blockedAt)
     case 'inactive': {
       const last = lastActiveMs(u)
       return last === null || now - last > INACTIVE_DAYS * DAY_MS

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { isBannedError } from '@/lib/authError'
 import { useAuth } from './authContext'
 import { createNonce, loadGoogleIdentity } from './googleIdentity'
 
@@ -29,7 +30,9 @@ export function GoogleSignInButton({ clientId, fallback }: { clientId: string; f
           nonce: nonce.hashed,
           use_fedcm_for_button: true,
           callback: ({ credential }) => {
-            signInWithGoogleIdToken(credential, nonce.raw).catch(() => toast.error(t('login.error')))
+            signInWithGoogleIdToken(credential, nonce.raw).catch((error: unknown) =>
+              toast.error(isBannedError(error) ? t('login.banned') : t('login.error')),
+            )
           },
         })
         el.replaceChildren()

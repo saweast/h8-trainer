@@ -8,6 +8,7 @@ create table auth.users (
   id uuid primary key default gen_random_uuid(),
   email text,
   email_confirmed_at timestamptz default now(),
+  banned_until timestamptz,
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
 

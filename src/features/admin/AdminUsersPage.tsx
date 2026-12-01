@@ -24,9 +24,9 @@ import { useAdminUsers, useSetCanBeTrainer, type AdminUser } from './api'
 import { BackHeader } from './BackHeader'
 import { usersCsv } from './csvExports'
 import { useLastActiveLabel } from './lastActive'
-import { RoleBadges } from './RoleBadges'
+import { BlockedBadge, RoleBadges } from './RoleBadges'
 
-const FILTERS: UserFilter[] = ['all', 'trainers', 'new', 'inactive']
+const FILTERS: UserFilter[] = ['all', 'trainers', 'new', 'inactive', 'blocked']
 const SORTS: UserSort[] = ['active', 'newest', 'workouts', 'name']
 
 /** Every registered user: search, filters, sorting, CSV; the admin decides who may become a trainer. */
@@ -151,6 +151,7 @@ export function AdminUsersPage() {
                     <p className="flex items-center gap-1.5 text-sm font-medium">
                       <span className="truncate">{u.displayName || '—'}</span>
                       <RoleBadges isAdmin={u.isAdmin} isTrainer={u.isTrainer} />
+                      {u.blockedAt ? <BlockedBadge /> : null}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">{counters(u)}</p>
                     <p className="truncate text-xs text-muted-foreground">{lastActive(u, now)}</p>
