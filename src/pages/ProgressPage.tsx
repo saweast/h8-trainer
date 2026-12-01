@@ -1,10 +1,11 @@
-import { ChartLine, ChevronRight, Ruler } from 'lucide-react'
+import { ChartLine, ChevronRight, Medal, Ruler } from 'lucide-react'
 import { format, subDays } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PageHeader } from '@/components/common/PageHeader'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { exerciseName } from '@/data/exercises'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
@@ -40,7 +41,17 @@ export function ProgressPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={t('progress.title')} />
+      <PageHeader
+        title={t('progress.title')}
+        action={
+          <Button asChild variant="secondary" size="touch">
+            <Link to="/leaderboard">
+              <Medal aria-hidden />
+              {t('leaderboard.title')}
+            </Link>
+          </Button>
+        }
+      />
 
       <section aria-label={t('progress.last30')}>
         <p className="mb-2 text-xs font-medium text-muted-foreground">{t('progress.last30')}</p>

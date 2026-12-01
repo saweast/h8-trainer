@@ -1452,7 +1452,7 @@
   },
   "aboutMe": {
     "title": "About me",
-    "hint": "For achievements and leaderboards. Only you and your trainer see it. All optional.",
+    "hint": "For achievements and leaderboards. Only you and your trainer see the exact values. All optional.",
     "sex": "Sex",
     "female": "Female",
     "male": "Male",
@@ -1464,5 +1464,50 @@
       "height": "Height: 100 to 250 cm",
       "year": "Year of birth: from 1920, age 13 or older"
     }
+  },
+  "leaderboard": {
+    "title": "Leaderboard",
+    "board": "What to compare",
+    "boards": {
+      "strength": "Strength",
+      "volume": "Volume",
+      "workouts": "Workouts"
+    },
+    "metrics": {
+      "e1rm": "1RM",
+      "weight": "Weight",
+      "reps": "Reps",
+      "relative": "× body weight"
+    },
+    "periods": {
+      "week": "Week",
+      "month": "Month",
+      "year": "Year",
+      "all": "All time"
+    },
+    "allExercises": "All exercises",
+    "myGroup": "My group",
+    "filters": "Filters",
+    "filtersHint": "Compare yourself with people of your sex, weight, height or age.",
+    "any": "All",
+    "women": "Women",
+    "men": "Men",
+    "weightClass": "Weight class",
+    "age": "Age",
+    "reset": "Reset",
+    "show": "Show",
+    "optIn": "Show me in leaderboards",
+    "optInHint": "Others will see your name, photo and results and can find you with filters by sex, weight class, height and age — never the exact values.",
+    "empty": "Nobody here yet",
+    "emptyHint": "People who joined leaderboards and have results for this period will show up here.",
+    "error": "Couldn't load the leaderboard",
+    "total_one": "{{count}} participant",
+    "total_other": "{{count}} participants",
+    "you": "you",
+    "reps_one": "{{count}} rep",
+    "reps_other": "{{count}} reps",
+    "workouts_one": "{{count}} workout",
+    "workouts_other": "{{count}} workouts",
+    "forExercise": "Leaderboard for this exercise"
   }
 }

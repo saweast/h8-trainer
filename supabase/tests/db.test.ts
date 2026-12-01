@@ -134,6 +134,7 @@ describe('hardening', () => {
       'get_achievements',
       'get_invite',
       'last_performance',
+      'leaderboard',
       'mark_achievements_seen',
       'mark_announcements_seen',
       'merge_clients',
@@ -3371,5 +3372,171 @@ describe('achievements', () => {
     expect(a.get('first_workout')!.earned).toMatchObject([{ tier: 1 }])
     expect(a.get('plates_bench')!.earned.map((e) => e.tier)).toEqual([1, 2])
     expect([...a.values()].flatMap((x) => x.earned).every((e) => e.seen)).toBe(true)
+  })
+})
+
+describe('leaderboards', () => {
+  type Person = { userId: string; athleteId: string }
+  let alex: Person // male, 180 cm, born 1990, 82 kg, takes part
+  let bella: Person // female, 165 cm, born 2000, 60 kg, takes part
+  let hidden: Person // strong, but didn't opt in
+  let banned: Person // took part, then got blocked
+  let coachL: Person // trainer of alex
+  let solo: Person // takes part, no trainer
+  let squatId: string
+  let customId: string
+
+  type Row = { place: number; display_name: string; value: number; is_me: boolean; total: number }
+
+  const log = (who: Person, startedAt: string, sets: [exerciseId: string, weightKg: number, reps: number][]) =>
+    asUser(who.userId, async (tx) => {
+      const [w] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workouts (athlete_id, title, started_at) values ($1, 'Тренування', $2) returning id`,
+        [who.athleteId, startedAt],
+      )
+      for (const [i, [exerciseId, weight, reps]] of sets.entries()) {
+        const [we] = await rows<{ id: string }>(
+          tx,
+          `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, $3) returning id`,
+          [w.id, exerciseId, i],
+        )
+        await tx.query(
+          `insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 1, $2, $3, $4)`,
+          [we.id, weight, reps, startedAt],
+        )
+      }
+      await tx.query(`update public.workouts set finished_at = started_at + interval '1 hour' where id = $1`, [w.id])
+    })
+
+  const board = (who: Person, args: Record<string, unknown>) =>
+    asUser(who.userId, (tx) => {
+      const call = Object.keys(args)
+        .map((name, i) => `${name} => $${i + 1}`)
+        .join(', ')
+      return rows<Row>(tx, `select place, display_name, value::float8 as value, is_me, total from public.leaderboard(${call})`, Object.values(args))
+    })
+  const names = (list: Row[]) => list.map((r) => r.display_name)
+
+  beforeAll(async () => {
+    alex = await createUser('LbAlex')
+    bella = await createUser('LbBella')
+    hidden = await createUser('LbHidden')
+    banned = await createUser('LbBanned')
+    coachL = await createUser('LbCoach')
+    solo = await createUser('LbSolo')
+    const [squat] = await rows<{ id: string }>(db, `select id from public.exercises where slug = 'back_squat'`)
+    squatId = squat.id
+    const [custom] = await rows<{ id: string }>(
+      db,
+      `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Мій жим', 'chest', 'machine', $1) returning id`,
+      [alex.userId],
+    )
+    customId = custom.id
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [coachL.userId])
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [coachL.userId, alex.athleteId])
+
+    const profile = `update public.profiles set leaderboard_opt_in = $2, sex = $3, height_cm = $4, birth_year = $5 where id = $1`
+    await asUser(alex.userId, (tx) => tx.query(profile, [alex.userId, true, 'male', 180, 1990]))
+    await asUser(bella.userId, (tx) => tx.query(profile, [bella.userId, true, 'female', 165, 2000]))
+    await asUser(hidden.userId, (tx) => tx.query(profile, [hidden.userId, false, 'male', 190, 1985]))
+    await asUser(banned.userId, (tx) => tx.query(profile, [banned.userId, true, 'male', 175, 1992]))
+    await asUser(coachL.userId, (tx) => tx.query(profile, [coachL.userId, true, 'female', 170, 1988]))
+    await asUser(solo.userId, (tx) => tx.query(profile, [solo.userId, true, 'male', 172, 1960]))
+    const weigh = `insert into public.body_measurements (athlete_id, measured_at, weight_kg) values ($1, '2026-01-01', $2)`
+    await asUser(alex.userId, (tx) => tx.query(weigh, [alex.athleteId, 82]))
+    await asUser(bella.userId, (tx) => tx.query(weigh, [bella.athleteId, 60]))
+
+    await log(alex, '2026-02-01T09:00:00Z', [
+      [benchId, 100, 5],
+      [squatId, 120, 5],
+      [customId, 200, 10],
+    ])
+    await log(bella, '2026-02-02T09:00:00Z', [[benchId, 60, 5]])
+    await log(hidden, '2026-02-03T09:00:00Z', [[benchId, 150, 5]])
+    await log(banned, '2026-02-03T09:00:00Z', [[benchId, 140, 5]])
+    await log(coachL, '2026-02-04T09:00:00Z', [[benchId, 50, 8]])
+    await log(solo, '2026-02-04T09:00:00Z', [[benchId, 80, 3]])
+    await db.query(`insert into public.account_blocks (user_id, reason) values ($1, 'спам')`, [banned.userId])
+  })
+
+  it('needs a known metric, period and scope, and a catalog exercise', async () => {
+    await expect(board(alex, { p_metric: 'speed' })).rejects.toThrow(/unknown metric/)
+    await expect(board(alex, { p_metric: 'volume', p_period: 'decade' })).rejects.toThrow(/unknown period/)
+    await expect(board(alex, { p_metric: 'volume', p_scope: 'gym' })).rejects.toThrow(/unknown scope/)
+    await expect(board(alex, { p_metric: 'e1rm' })).rejects.toThrow(/catalog/)
+    await expect(board(alex, { p_metric: 'e1rm', p_exercise: customId })).rejects.toThrow(/catalog/)
+    await expect(asUser(alex.userId, (tx) => tx.query(`select private.weight_class('male', 80)`))).rejects.toThrow(/permission denied/)
+    // nobody switches the opt-in for someone else
+    const other = await asUser(alex.userId, (tx) =>
+      tx.query(`update public.profiles set leaderboard_opt_in = false where id = $1`, [bella.userId]),
+    )
+    expect(other.affectedRows).toBe(0)
+  })
+
+  it('ranks only people who opted in and are not blocked, and marks the caller', async () => {
+    const asHidden = await board(hidden, { p_metric: 'e1rm', p_exercise: benchId })
+    expect(names(asHidden)).toEqual(['LbAlex', 'LbSolo', 'LbBella', 'LbCoach'])
+    expect(asHidden.every((r) => !r.is_me)).toBe(true)
+    expect(asHidden[0]).toMatchObject({ place: 1, value: 116.7, total: 4 })
+
+    const asBella = await board(bella, { p_metric: 'e1rm', p_exercise: benchId })
+    expect(asBella.find((r) => r.is_me)).toMatchObject({ display_name: 'LbBella', place: 3 })
+  })
+
+  it('keeps the caller’s row below the top and shares places on ties', async () => {
+    const top1 = await board(bella, { p_metric: 'e1rm', p_exercise: benchId, p_limit: 1 })
+    expect(top1.map((r) => [r.display_name, r.place, r.is_me])).toEqual([
+      ['LbAlex', 1, false],
+      ['LbBella', 3, true],
+    ])
+    // one workout each: everyone shares first place
+    const workouts = await board(alex, { p_metric: 'workouts' })
+    expect(new Set(workouts.map((r) => r.place))).toEqual(new Set([1]))
+  })
+
+  it('filters by sex, weight class, height and age group', async () => {
+    const e1rm = { p_metric: 'e1rm', p_exercise: benchId }
+    expect(names(await board(alex, { ...e1rm, p_sex: 'male' }))).toEqual(['LbAlex', 'LbSolo'])
+    expect(names(await board(alex, { ...e1rm, p_sex: 'male', p_weight_class: 'm83' }))).toEqual(['LbAlex'])
+    expect(names(await board(alex, { ...e1rm, p_sex: 'female', p_weight_class: 'f63' }))).toEqual(['LbBella'])
+    // without a sex filter the classes are 10 kg steps
+    expect(names(await board(alex, { ...e1rm, p_weight_class: 'w80' }))).toEqual(['LbAlex'])
+    expect(names(await board(alex, { ...e1rm, p_height: 'h175' }))).toEqual(['LbAlex'])
+    expect(names(await board(alex, { ...e1rm, p_age: 'a55+' }))).toEqual(['LbSolo'])
+  })
+
+  it('compares strength to body weight, only for people who weighed in', async () => {
+    const list = await board(alex, { p_metric: 'relative', p_exercise: benchId })
+    // 116.7 / 82 and 70 / 60
+    expect(list.map((r) => [r.display_name, r.value])).toEqual([
+      ['LbAlex', 1.42],
+      ['LbBella', 1.17],
+    ])
+  })
+
+  it('limits the board to the caller’s trainer group', async () => {
+    const group = { p_metric: 'e1rm', p_exercise: benchId, p_scope: 'trainer' }
+    expect(names(await board(alex, group))).toEqual(['LbAlex', 'LbCoach'])
+    expect(names(await board(coachL, group))).toEqual(['LbAlex', 'LbCoach'])
+    expect(names(await board(solo, group))).toEqual(['LbSolo'])
+  })
+
+  it('ignores implausible sets and counts the period in the caller’s time zone', async () => {
+    const now = new Date().toISOString()
+    // bench: more than double the previous best; squat: over the 300 kg limit
+    await log(alex, now, [
+      [benchId, 250, 1],
+      [squatId, 350, 1],
+      [squatId, 130, 3],
+    ])
+    const heaviest = await board(alex, { p_metric: 'weight', p_exercise: benchId })
+    expect(heaviest[0]).toMatchObject({ display_name: 'LbAlex', value: 100 })
+
+    // only today's workout, without the dropped sets: 130 × 3
+    const week = await board(alex, { p_metric: 'volume', p_period: 'week', p_tz: 'Europe/Kyiv' })
+    expect(week.map((r) => [r.display_name, r.value])).toEqual([['LbAlex', 390]])
+    const squatAllTime = await board(alex, { p_metric: 'volume', p_exercise: squatId })
+    expect(squatAllTime[0].value).toBe(120 * 5 + 130 * 3)
   })
 })
