@@ -136,6 +136,7 @@ function NoteForm({ athleteId, note, onDone }: { athleteId: string; note: Client
   const save = useSaveClientNote(athleteId)
   const remove = useDeleteClientNote(athleteId)
   const { data: exercises } = useExercises()
+  const { map: allExercises } = useExerciseMap()
   const [draft, setDraft] = useState<NoteDraft>(
     note ? { kind: note.kind, exerciseId: note.exerciseId, muscle: note.muscle, body: note.body } : { kind: 'note', exerciseId: null, muscle: null, body: '' },
   )
@@ -143,7 +144,8 @@ function NoteForm({ athleteId, note, onDone }: { athleteId: string; note: Client
   const deferredQuery = useDeferredValue(query)
 
   const targeted = draft.kind !== 'note'
-  const selectedExercise = draft.exerciseId ? exercises?.find((e) => e.id === draft.exerciseId) : undefined
+  // an archived exercise is no longer pickable, but a note about it keeps its name
+  const selectedExercise = draft.exerciseId ? allExercises.get(draft.exerciseId) : undefined
   const matches = useMemo(() => {
     if (!deferredQuery.trim()) return []
     return (exercises ?? [])

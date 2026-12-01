@@ -244,6 +244,44 @@ describe('athlete isolation', () => {
     })
   })
 
+  it('deletes an unused custom exercise and archives one still in use', async () => {
+    // Rolled back at the end so the rest of the suite never sees these rows.
+    await db.transaction(async (tx) => {
+      const signIn = (userId: string) => tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [userId])
+      await tx.exec('set local role authenticated')
+      await signIn(anna.userId)
+      const [unused] = await rows<{ id: string }>(
+        tx,
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Тяга А', 'back', 'machine', $1) returning id`,
+        [anna.userId],
+      )
+      const [used] = await rows<{ id: string }>(
+        tx,
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Тяга Б', 'back', 'machine', $1) returning id`,
+        [anna.userId],
+      )
+      const [w] = await rows<{ id: string }>(tx, `insert into public.workouts (athlete_id, title) values ($1, 'Спина') returning id`, [
+        anna.athleteId,
+      ])
+      await tx.query(`insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0)`, [w.id, used.id])
+
+      await signIn(bohdan.userId)
+      expect((await tx.query(`delete from public.exercises where id = $1`, [unused.id])).affectedRows).toBe(0)
+      expect((await tx.query(`update public.exercises set archived_at = now() where id = $1`, [used.id])).affectedRows).toBe(0)
+
+      await signIn(anna.userId)
+      expect((await tx.query(`delete from public.exercises where id = $1`, [unused.id])).affectedRows).toBe(1)
+      await tx.exec('savepoint in_use')
+      await expect(tx.query(`delete from public.exercises where id = $1`, [used.id])).rejects.toThrow(/foreign key/)
+      await tx.exec('rollback to savepoint in_use')
+      expect((await tx.query(`update public.exercises set archived_at = now() where id = $1`, [used.id])).affectedRows).toBe(1)
+      const [archived] = await rows<{ archived_at: unknown }>(tx, `select archived_at from public.exercises where id = $1`, [used.id])
+      expect(archived.archived_at).not.toBeNull()
+
+      await tx.rollback()
+    })
+  })
+
   it('computes records and last performance', async () => {
     await asUser(anna.userId, async (tx) => {
       const [rec] = await rows(tx, `select * from public.exercise_records($1)`, [anna.athleteId])

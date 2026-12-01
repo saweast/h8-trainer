@@ -1,18 +1,22 @@
-import { ArrowLeft, ChartLine, SearchX, Table2 } from 'lucide-react'
+import { ArrowLeft, ChartLine, EllipsisVertical, SearchX, Table2, Trash2 } from 'lucide-react'
 import { format } from 'date-fns'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
 import { EmptyState } from '@/components/common/EmptyState'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { SetChips } from '@/components/common/SetChips'
 import { Button } from '@/components/ui/button'
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { exerciseName } from '@/data/exercises'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAthlete } from '@/features/trainer/api'
 import { ExerciseGuideSection } from '@/features/exercises/guide/ExerciseGuideSection'
-import { useExerciseMap } from '@/features/exercises/api'
+import { useDeleteExercise, useExerciseMap } from '@/features/exercises/api'
+import { useIsMine } from '@/features/templates/api'
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
 import { formatKg, formatVolume } from '@/lib/format'
@@ -47,6 +51,9 @@ export function ExerciseDetailPage() {
   const { data: sessions, isPending } = useExerciseSessions(athleteId, exerciseId)
   const [metric, setMetric] = useState<Metric>('e1rm')
   const [asTable, setAsTable] = useState(false)
+  const isMine = useIsMine()
+  const remove = useDeleteExercise()
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const exercise = exerciseId ? exercises.get(exerciseId) : undefined
   const kg = t('workout.kg')
@@ -80,6 +87,18 @@ export function ExerciseDetailPage() {
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/progress'))
 
+  const canDelete = Boolean(exercise && isMine(exercise.ownerId) && !exercise.archived)
+  const onDelete = () => {
+    if (!exercise) return
+    remove.mutate(exercise.id, {
+      onSuccess: (result) => {
+        toast.success(t(result === 'deleted' ? 'exerciseDetail.deleted' : 'exerciseDetail.archivedToast'))
+        navigate('/exercises', { replace: true })
+      },
+      onError: () => toast.error(t('exerciseDetail.deleteError')),
+    })
+  }
+
   if (!exercisesPending && !exercise) {
     return <EmptyState icon={SearchX} title={t('exerciseDetail.notFound')} className="mt-6" />
   }
@@ -90,7 +109,7 @@ export function ExerciseDetailPage() {
         <Button variant="ghost" size="icon-touch" onClick={back} aria-label={t('common.back')} className="-ml-2">
           <ArrowLeft />
         </Button>
-        <div className="min-w-0 pt-1">
+        <div className="min-w-0 flex-1 pt-1">
           {other ? <p className="truncate text-xs text-trainer-text">{other.displayName}</p> : null}
           <h1 className="font-heading text-xl leading-tight">{exercise ? exerciseName(exercise, lang) : '…'}</h1>
           {exercise ? (
@@ -98,7 +117,23 @@ export function ExerciseDetailPage() {
               {t(`equipment.${exercise.equipment}`)} · {t(`muscle.${exercise.muscle}`)}
             </p>
           ) : null}
+          {exercise?.archived ? <p className="mt-0.5 text-xs text-muted-foreground">{t('exerciseDetail.archivedNote')}</p> : null}
         </div>
+        {canDelete ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-touch" aria-label={t('exerciseDetail.moreActions')} className="-mr-2">
+                <EllipsisVertical />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
+                <Trash2 />
+                {t('exerciseDetail.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
 
       {exercise && (!athleteId || !isPending) ? (
@@ -196,6 +231,23 @@ export function ExerciseDetailPage() {
           </section>
         </>
       )}
+
+      <Drawer open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DrawerContent className="mx-auto max-w-md">
+          <DrawerHeader className="group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
+            <DrawerTitle className="font-heading text-lg">{t('exerciseDetail.delete')}</DrawerTitle>
+            <DrawerDescription>{t('exerciseDetail.deleteConfirm')}</DrawerDescription>
+          </DrawerHeader>
+          <div className="flex flex-col gap-2 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+            <Button variant="destructive" size="xl" onClick={onDelete} disabled={remove.isPending}>
+              {t('workout.discardYes')}
+            </Button>
+            <Button variant="secondary" size="touch" onClick={() => setConfirmDelete(false)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }

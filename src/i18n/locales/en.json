@@ -772,7 +772,14 @@
     "showChart": "Show as chart",
     "date": "Date",
     "notFound": "Exercise not found",
-    "e1rmHint": "One-rep max estimated with the Epley formula (sets up to 12 reps)."
+    "e1rmHint": "One-rep max estimated with the Epley formula (sets up to 12 reps).",
+    "moreActions": "Exercise actions",
+    "delete": "Delete exercise",
+    "deleteConfirm": "The exercise will be deleted. If it's already in workouts, templates or plans, we'll hide it from the list and keep the history.",
+    "deleted": "Exercise deleted",
+    "archivedToast": "Exercise hidden: it stays in your history",
+    "archivedNote": "Hidden from the exercise list",
+    "deleteError": "Couldn't delete the exercise. Try again."
   },
   "programs": {
     "title": "Programs",
