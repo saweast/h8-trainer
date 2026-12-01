@@ -1283,6 +1283,7 @@
     "andMore": "and {{count}} more",
     "nice": "Nice!",
     "all": "All achievements",
+    "now": "Now",
     "categories": {
       "start": "Getting started",
       "workouts": "Workouts",
@@ -1293,6 +1294,7 @@
       "variety": "Variety",
       "time": "Time",
       "trainer": "With a trainer",
+      "seasonal": "Seasonal",
       "secret": "Secret"
     },
     "levels": {
@@ -1440,6 +1442,16 @@
       "mentor": {
         "name": "Mentor",
         "desc": "Your clients finished {{n}} workouts"
+      },
+      "new_year": {
+        "name": "New Year start",
+        "desc_one": "Train between January 1 and 7",
+        "desc_other": "Train between January 1 and 7 in {{n}} different years"
+      },
+      "independence_day": {
+        "name": "Independence Day",
+        "desc_one": "Train on August 24",
+        "desc_other": "Train on August 24 in {{n}} different years"
       },
       "ten_by_ten": {
         "name": "10×10",
