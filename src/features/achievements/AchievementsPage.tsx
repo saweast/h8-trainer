@@ -18,6 +18,7 @@ import {
   isVisible,
   levelOf,
   levelTotals,
+  isInSeason,
   nextGoal,
   shownLevel,
   type Achievement,
@@ -42,6 +43,7 @@ export function AchievementsPage() {
   const { data } = useAchievements(athleteId)
   const markSeen = useMarkAchievementsSeen(athleteId)
   const [open, setOpen] = useState<Achievement | null>(null)
+  const [today] = useState(() => new Date())
 
   // a client's page shows their trainer-only badges only once earned
   const isTrainer = isMine && canBeTrainer
@@ -87,7 +89,7 @@ export function AchievementsPage() {
               <h2 className="text-xs font-medium text-muted-foreground">{t(`achievements.categories.${category}`)}</h2>
               <div className="grid grid-cols-3 gap-2">
                 {items.map((a) => (
-                  <AchievementTile key={a.id} achievement={a} onOpen={() => setOpen(a)} />
+                  <AchievementTile key={a.id} achievement={a} inSeason={isInSeason(a.id, today)} onOpen={() => setOpen(a)} />
                 ))}
               </div>
             </section>
@@ -108,7 +110,8 @@ export function AchievementsPage() {
   )
 }
 
-function AchievementTile({ achievement: a, onOpen }: { achievement: Achievement; onOpen: () => void }) {
+function AchievementTile({ achievement: a, inSeason, onOpen }: { achievement: Achievement; inSeason: boolean; onOpen: () => void }) {
+  const { t } = useTranslation()
   const text = useAchievementText()
   const goal = nextGoal(a)
   const level = shownLevel(a)
@@ -116,8 +119,14 @@ function AchievementTile({ achievement: a, onOpen }: { achievement: Achievement;
     <button
       type="button"
       onClick={onOpen}
-      className="flex flex-col items-center gap-1.5 rounded-2xl border bg-card px-2 pt-3 pb-2.5 text-center transition-colors hover:bg-secondary/50"
+      className="relative flex flex-col items-center gap-1.5 rounded-2xl border bg-card px-2 pt-3 pb-2.5 text-center transition-colors hover:bg-secondary/50"
     >
+      {/* a seasonal badge that can be earned today */}
+      {inSeason ? (
+        <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+          {t('achievements.now')}
+        </span>
+      ) : null}
       <AchievementIcon id={a.id} level={level} />
       <span className={cn('line-clamp-2 text-xs leading-tight font-medium', !level && 'text-muted-foreground')}>{text.name(a)}</span>
       {goal ? (

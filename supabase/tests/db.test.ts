@@ -3540,3 +3540,63 @@ describe('leaderboards', () => {
     expect(squatAllTime[0].value).toBe(120 * 5 + 130 * 3)
   })
 })
+
+describe('seasonal achievements', () => {
+  let person: { userId: string; athleteId: string }
+
+  const log = (startedAt: string) =>
+    asUser(person.userId, async (tx) => {
+      const [w] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workouts (athlete_id, title, started_at) values ($1, 'Тренування', $2) returning id`,
+        [person.athleteId, startedAt],
+      )
+      const [we] = await rows<{ id: string }>(
+        tx,
+        `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`,
+        [w.id, benchId],
+      )
+      await tx.query(
+        `insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 1, 40, 10, $2)`,
+        [we.id, startedAt],
+      )
+      await tx.query(`update public.workouts set finished_at = started_at + interval '1 hour' where id = $1`, [w.id])
+      return w.id
+    })
+
+  const seasonal = async () => {
+    const list = await asUser(person.userId, (tx) =>
+      rows<{ id: string; category: string; value: number; earned: { tier: number; workout_id: string }[] }>(
+        tx,
+        `select id, category, value::float8 as value, earned from public.get_achievements($1) where category = 'seasonal'`,
+        [person.athleteId],
+      ),
+    )
+    return new Map(list.map((a) => [a.id, a]))
+  }
+
+  beforeAll(async () => {
+    person = await createUser('Seasonal')
+    await db.query(`update public.profiles set timezone = 'Europe/Kyiv' where id = $1`, [person.userId])
+  })
+
+  it('counts New Year and Independence Day workouts by local date, once per year', async () => {
+    expect([...(await seasonal()).keys()]).toEqual(['new_year', 'independence_day'])
+
+    // 22:30 UTC on Dec 31 is already Jan 1 in Kyiv
+    const first = await log('2025-12-31T22:30:00Z')
+    await log('2026-01-03T10:00:00Z') // same year again: still one
+    // 22:30 UTC on Jan 7 is Jan 8 in Kyiv: too late
+    await log('2027-01-07T22:30:00Z')
+    let s = await seasonal()
+    expect(s.get('new_year')).toMatchObject({ value: 1, earned: [{ tier: 1, workout_id: first }] })
+
+    await log('2027-01-01T09:00:00Z')
+    await log('2026-08-24T05:00:00Z')
+    await log('2026-08-25T09:00:00Z')
+    s = await seasonal()
+    expect(s.get('new_year')!.value).toBe(2)
+    expect(s.get('new_year')!.earned.map((e) => e.tier)).toEqual([1])
+    expect(s.get('independence_day')).toMatchObject({ value: 1, earned: [{ tier: 1 }] })
+  })
+})

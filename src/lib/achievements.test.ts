@@ -3,6 +3,7 @@ import {
   currentTier,
   displayAmount,
   goalFor,
+  isInSeason,
   isVisible,
   levelOf,
   levelTotals,
@@ -76,5 +77,16 @@ describe('unlocks', () => {
     expect(isVisible(achievement({ id: 'midnight', hidden: true, earned: [level(1, '2026-11-01')] }), { isTrainer: false })).toBe(true)
     expect(isVisible(achievement({ id: 'mentor' }), { isTrainer: false })).toBe(false)
     expect(isVisible(achievement({ id: 'mentor' }), { isTrainer: true })).toBe(true)
+  })
+})
+
+describe('seasons', () => {
+  it('knows when a seasonal badge can be earned', () => {
+    expect(isInSeason('new_year', new Date(2027, 0, 1))).toBe(true)
+    expect(isInSeason('new_year', new Date(2027, 0, 7, 23, 59))).toBe(true)
+    expect(isInSeason('new_year', new Date(2027, 0, 8))).toBe(false)
+    expect(isInSeason('independence_day', new Date(2026, 7, 24))).toBe(true)
+    expect(isInSeason('independence_day', new Date(2026, 7, 25))).toBe(false)
+    expect(isInSeason('workouts', new Date(2027, 0, 1))).toBe(false)
   })
 })

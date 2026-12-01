@@ -13,6 +13,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   'variety',
   'time',
   'trainer',
+  'seasonal',
   'secret',
 ] as const
 export type AchievementCategory = (typeof ACHIEVEMENT_CATEGORIES)[number]
@@ -129,4 +130,18 @@ export function levelTotals(list: Achievement[]): { earned: number; total: numbe
     (acc, a) => ({ earned: acc.earned + a.earned.length, total: acc.total + a.tiers.length }),
     { earned: 0, total: 0 },
   )
+}
+
+/** Seasonal windows (local dates, months 0-based like Date): when the badge can be earned. */
+const SEASONS: Record<string, { month: number; from: number; to: number }> = {
+  new_year: { month: 0, from: 1, to: 7 },
+  independence_day: { month: 7, from: 24, to: 24 },
+}
+
+/** Whether today falls in the achievement's season (false for non-seasonal ones). */
+export function isInSeason(id: string, today: Date): boolean {
+  const season = SEASONS[id]
+  if (!season) return false
+  const day = today.getDate()
+  return today.getMonth() === season.month && day >= season.from && day <= season.to
 }
