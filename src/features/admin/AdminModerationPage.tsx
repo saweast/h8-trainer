@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, Dumbbell, GitMerge, Search } from 'lucide-react'
+import { Copy, Dumbbell } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -10,9 +10,8 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EXERCISE_CATALOG, matchesQuery, type CatalogExercise } from '@/data/exercises'
+import { EXERCISE_CATALOG, type CatalogExercise } from '@/data/exercises'
 import { currentLanguage } from '@/i18n'
-import { relativeDay } from '@/lib/dates'
 import {
   catalogInsertSql,
   catalogJsonLine,
@@ -22,8 +21,7 @@ import {
   slugify,
   type CatalogMatch,
 } from '@/lib/exerciseMatch'
-import { cn } from '@/lib/utils'
-import { useAdminActions, useAdminCustomExercises, useMergeExercise, type AdminAction, type AdminCustomExercise } from './api'
+import { useAdminCustomExercises, type AdminCustomExercise } from './api'
 import { BackHeader } from './BackHeader'
 
 type Filter = 'all' | 'catalog' | 'duplicates'
@@ -31,7 +29,7 @@ type Filter = 'all' | 'catalog' | 'duplicates'
 const catalogSlugs = new Set(EXERCISE_CATALOG.map((e) => e.slug))
 const catalogName = (e: CatalogExercise, lang: 'uk' | 'en') => e[lang]
 
-/** Custom exercises: spot duplicates of the catalog, merge them, or prepare a new catalog entry. */
+/** Custom exercises, read-only: catalog look-alikes, duplicates, and a ready catalog entry for new ones. */
 export function AdminModerationPage() {
   const { t } = useTranslation()
   const lang = currentLanguage()
@@ -115,11 +113,9 @@ export function AdminModerationPage() {
         </ul>
       )}
 
-      <ActionsLog />
-
       <Drawer open={open !== null} onOpenChange={(o) => !o && setOpenId(null)}>
         <DrawerContent className="mx-auto max-h-[92dvh] max-w-md">
-          {open ? <ExerciseDrawer key={open.id} exercise={open} matches={matches.get(open.id) ?? []} onDone={() => setOpenId(null)} /> : null}
+          {open ? <ExerciseDrawer key={open.id} exercise={open} matches={matches.get(open.id) ?? []} /> : null}
         </DrawerContent>
       </Drawer>
     </div>
@@ -136,7 +132,7 @@ function usageText(c: AdminCustomExercise, t: (key: string, o?: Record<string, u
     .join(' · ')
 }
 
-function ExerciseDrawer({ exercise: c, matches, onDone }: { exercise: AdminCustomExercise; matches: CatalogMatch[]; onDone: () => void }) {
+function ExerciseDrawer({ exercise: c, matches }: { exercise: AdminCustomExercise; matches: CatalogMatch[] }) {
   const { t } = useTranslation()
   return (
     <>
@@ -153,134 +149,39 @@ function ExerciseDrawer({ exercise: c, matches, onDone }: { exercise: AdminCusto
         </DrawerDescription>
       </DrawerHeader>
       <div className="flex flex-col gap-5 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <MergeSection exercise={c} matches={matches} onDone={onDone} />
+        <SimilarSection matches={matches} />
         <NewCatalogSection exercise={c} />
       </div>
     </>
   )
 }
 
-function MergeSection({ exercise: c, matches, onDone }: { exercise: AdminCustomExercise; matches: CatalogMatch[]; onDone: () => void }) {
+/** Catalog exercises this one looks like — for reference only; nothing here changes users' data. */
+function SimilarSection({ matches }: { matches: CatalogMatch[] }) {
   const { t } = useTranslation()
   const lang = currentLanguage()
-  const merge = useMergeExercise()
-  const [query, setQuery] = useState('')
-  const [target, setTarget] = useState<CatalogExercise | null>(matches[0]?.exercise ?? null)
-  const [confirming, setConfirming] = useState(false)
-
-  const results = query.trim()
-    ? EXERCISE_CATALOG.filter((e) => matchesQuery(e, query)).slice(0, 8)
-    : matches.map((m) => m.exercise)
-
-  const run = () => {
-    if (!target) return
-    merge.mutate(
-      { sourceId: c.id, targetSlug: target.slug },
-      {
-        onSuccess: (r) => {
-          toast.success(
-            t('admin.moderation.merged', {
-              target: catalogName(target, lang),
-              workouts: r.workout_exercises,
-              templates: r.template_exercises,
-              plans: r.plan_rows,
-            }),
-          )
-          onDone()
-        },
-        onError: () => toast.error(t('admin.moderation.mergeError')),
-      },
-    )
-  }
-
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="flex items-center gap-1.5 text-sm font-medium">
-        <GitMerge className="size-4 text-muted-foreground" aria-hidden />
-        {t('admin.moderation.mergeTitle')}
-      </h3>
-      <p className="text-xs text-muted-foreground">{t('admin.moderation.mergeHint')}</p>
-
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('admin.moderation.searchCatalog')}
-          aria-label={t('admin.moderation.searchCatalog')}
-          className="h-10 rounded-xl pl-9"
-        />
-      </div>
-      {results.length === 0 ? (
-        <p className="py-2 text-xs text-muted-foreground">
-          {query.trim() ? t('admin.noResults') : t('admin.moderation.noSuggestions')}
-        </p>
+      <h3 className="text-sm font-medium">{t('admin.moderation.similarTitle')}</h3>
+      {matches.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t('admin.moderation.noSuggestions')}</p>
       ) : (
-        <ul className="flex flex-col gap-1" role="radiogroup" aria-label={t('admin.moderation.mergeTitle')}>
-          {results.map((e) => {
-            const score = matches.find((m) => m.exercise.slug === e.slug)?.score
-            const selected = target?.slug === e.slug
-            return (
-              <li key={e.slug}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => {
-                    setTarget(e)
-                    setConfirming(false)
-                  }}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors',
-                    selected ? 'border-primary bg-[var(--lime-muted)]' : 'hover:bg-secondary/50',
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{catalogName(e, lang)}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {t(`muscle.${e.muscle}`)} · {t(`equipment.${e.equipment}`)}
-                      {score !== undefined ? ` · ${t('admin.moderation.similarity', { pct: Math.round(score * 100) })}` : ''}
-                    </span>
-                  </span>
-                  {selected ? <Check className="size-4 shrink-0" aria-hidden /> : null}
-                </button>
-              </li>
-            )
-          })}
+        <ul className="divide-y rounded-xl border">
+          {matches.map((m) => (
+            <li key={m.exercise.slug} className="flex items-baseline gap-2 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{catalogName(m.exercise, lang)}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {t(`muscle.${m.exercise.muscle}`)} · {t(`equipment.${m.exercise.equipment}`)}
+                </span>
+              </span>
+              <span className="tabular shrink-0 text-xs text-muted-foreground">
+                {t('admin.moderation.similarity', { pct: Math.round(m.score * 100) })}
+              </span>
+            </li>
+          ))}
         </ul>
       )}
-
-      {target && !confirming ? (
-        <Button size="touch" variant="secondary" onClick={() => setConfirming(true)}>
-          <GitMerge aria-hidden />
-          {t('admin.moderation.mergeInto', { name: catalogName(target, lang) })}
-        </Button>
-      ) : null}
-
-      {target && confirming ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-[var(--danger-text)]/40 bg-[var(--danger-muted)] p-3" role="alert">
-          <p className="flex gap-2 text-sm text-[var(--danger-text)]">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              {t('admin.moderation.confirm', {
-                source: c.name,
-                target: catalogName(target, lang),
-                owner: c.ownerName || '—',
-                usage: usageText(c, t),
-              })}
-            </span>
-          </p>
-          <div className="flex gap-2">
-            <Button variant="secondary" size="touch" className="flex-1" onClick={() => setConfirming(false)} disabled={merge.isPending}>
-              {t('common.cancel')}
-            </Button>
-            <Button variant="destructive" size="touch" className="flex-1" onClick={run} disabled={merge.isPending}>
-              {t('admin.moderation.confirmButton')}
-            </Button>
-          </div>
-        </div>
-      ) : null}
     </section>
   )
 }
@@ -357,55 +258,7 @@ function NewCatalogSection({ exercise: c }: { exercise: AdminCustomExercise }) {
       <ol className="list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
         <li>{t('admin.moderation.step1')}</li>
         <li>{t('admin.moderation.step2')}</li>
-        <li>{t('admin.moderation.step3')}</li>
       </ol>
-    </section>
-  )
-}
-
-function ActionsLog() {
-  const { t } = useTranslation()
-  const lang = currentLanguage()
-  const { data: actions, isPending, isError } = useAdminActions()
-  const [today] = useState(() => new Date())
-
-  const describe = (a: AdminAction) => {
-    if (a.action === 'merge_exercise') {
-      const slug = typeof a.details.target_slug === 'string' ? a.details.target_slug : ''
-      const target = EXERCISE_CATALOG.find((e) => e.slug === slug)
-      return t('admin.moderation.logMerge', {
-        source: a.targetName ?? '—',
-        target: target ? catalogName(target, lang) : slug,
-        count: Number(a.details.workout_exercises ?? 0),
-      })
-    }
-    return a.details.allowed
-      ? t('admin.moderation.logAllow', { name: a.targetName ?? '—' })
-      : t('admin.moderation.logDeny', { name: a.targetName ?? '—' })
-  }
-
-  return (
-    <section className="mt-2 flex flex-col gap-2">
-      <h2 className="text-xs font-medium text-muted-foreground">{t('admin.moderation.log')}</h2>
-      {isPending ? (
-        <Skeleton className="h-16 rounded-2xl" />
-      ) : isError ? (
-        <p className="text-sm text-muted-foreground">{t('admin.loadError')}</p>
-      ) : actions.length === 0 ? (
-        <p className="rounded-2xl border bg-card px-4 py-4 text-center text-sm text-muted-foreground">{t('admin.moderation.logEmpty')}</p>
-      ) : (
-        <ul className="divide-y rounded-2xl border bg-card">
-          {actions.map((a) => (
-            <li key={a.id} className="px-4 py-2.5 text-sm">
-              <p>{describe(a)}</p>
-              <p className="text-xs text-muted-foreground">
-                {a.adminName || '—'} ·{' '}
-                {relativeDay(new Date(a.createdAt), today, lang, { today: t('common.today'), yesterday: t('common.yesterday') })}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   )
 }

@@ -21,6 +21,7 @@ export type Database = {
           created_at: string
           details: Json
           id: string
+          seq: number
           target_id: string | null
         }
         Insert: {
@@ -29,6 +30,7 @@ export type Database = {
           created_at?: string
           details?: Json
           id?: string
+          seq?: never
           target_id?: string | null
         }
         Update: {
@@ -37,6 +39,7 @@ export type Database = {
           created_at?: string
           details?: Json
           id?: string
+          seq?: never
           target_id?: string | null
         }
         Relationships: [
@@ -1548,10 +1551,6 @@ export type Database = {
           trainer_id: string
           trainer_name: string
         }[]
-      }
-      admin_merge_exercise: {
-        Args: { p_source: string; p_target_slug: string }
-        Returns: Json
       }
       admin_overview: {
         Args: { p_days?: number; p_tz?: string }

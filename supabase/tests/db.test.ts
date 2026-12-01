@@ -98,7 +98,6 @@ describe('hardening', () => {
       'admin_data_quality',
       'admin_exercise_stats',
       'admin_live_workouts',
-      'admin_merge_exercise',
       'admin_overview',
       'admin_retention_cohorts',
       'admin_set_can_be_trainer',
@@ -2515,7 +2514,6 @@ describe('admin moderation', () => {
   it('keeps moderation for admins only', async () => {
     for (const sql of [
       `select * from public.admin_custom_exercises()`,
-      `select public.admin_merge_exercise('${customId}', 'barbell_bench_press')`,
       `select * from public.admin_actions_log()`,
       `select public.admin_data_quality()`,
     ]) {
@@ -2539,36 +2537,22 @@ describe('admin moderation', () => {
     })
   })
 
-  it('refuses to merge into anything but a catalog exercise, or a catalog exercise away', async () => {
-    await expect(
-      asUser(admin.userId, (tx) => tx.query(`select public.admin_merge_exercise($1, 'no_such_slug')`, [customId])),
-    ).rejects.toThrow(/catalog exercise not found/)
-    await expect(
-      asUser(admin.userId, (tx) => tx.query(`select public.admin_merge_exercise($1, 'barbell_bench_press')`, [benchId])),
-    ).rejects.toThrow(/only custom exercises/)
-  })
-
-  it('moves every use of a custom exercise onto the catalog one and logs it', async () => {
-    const [{ r }] = await asUser(admin.userId, (tx) =>
-      rows<{ r: Record<string, number> }>(tx, `select public.admin_merge_exercise($1, 'barbell_bench_press') as r`, [customId]),
-    )
-    expect(r).toEqual({ workout_exercises: 1, template_exercises: 1, plan_rows: 1, client_notes: 1, settings: 1 })
-
-    expect(await rows(db, `select id from public.exercises where id = $1`, [customId])).toEqual([])
+  it('has no way to rewrite users\' exercises any more', async () => {
+    const [{ fn }] = await rows<{ fn: string | null }>(db, `select to_regprocedure('public.admin_merge_exercise(uuid, text)')::text as fn`)
+    expect(fn).toBeNull()
+    // The custom exercise and everything that uses it are untouched.
     expect(await rows(db, `select exercise_id from public.workout_exercises where workout_id = $1`, [workoutId])).toEqual([
-      { exercise_id: benchId },
+      { exercise_id: customId },
     ])
     const settings = await rows<{ athlete_id: string; setup_notes: string }>(
       db,
       `select athlete_id, setup_notes from public.athlete_exercise_settings where exercise_id = $1 and athlete_id = any($2) order by setup_notes`,
-      [benchId, [clientId, coach.athleteId]],
+      [customId, [clientId, coach.athleteId]],
     )
-    expect(settings).toEqual([
-      { athlete_id: clientId, setup_notes: 'жим клієнта' },
-      { athlete_id: coach.athleteId, setup_notes: 'хаммер тренера' },
-    ])
+    expect(settings.map((r) => r.setup_notes)).toEqual(['хаммер клієнта', 'хаммер тренера'])
+  })
 
-    // Trainer switches are logged too, but only when something changes.
+  it('logs trainer permission switches, only when something changes', async () => {
     await asUser(admin.userId, async (tx) => {
       await tx.query(`select public.admin_set_can_be_trainer($1, true)`, [coach.userId])
       await tx.query(`select public.admin_set_can_be_trainer($1, false)`, [coach.userId])
@@ -2580,12 +2564,10 @@ describe('admin moderation', () => {
         `select admin_name, action, target_name, details from public.admin_actions_log(10) where admin_name = 'ModerationAdmin'`,
       ),
     )
-    expect(log.map((l) => [l.action, l.target_name])).toEqual([
-      ['set_can_be_trainer', 'ModerationCoach'],
-      ['set_can_be_trainer', 'ModerationCoach'],
-      ['merge_exercise', 'Жим Хаммер'],
+    expect(log.map((l) => [l.action, l.target_name, l.details.allowed])).toEqual([
+      ['set_can_be_trainer', 'ModerationCoach', true],
+      ['set_can_be_trainer', 'ModerationCoach', false],
     ])
-    expect(log[2].details).toMatchObject({ target_slug: 'barbell_bench_press', workout_exercises: 1 })
   })
 
   it('reports stuck, empty and suspicious workouts and look-alike clients', async () => {

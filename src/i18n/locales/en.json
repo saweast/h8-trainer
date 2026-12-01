@@ -426,8 +426,8 @@
     },
     "moderation": {
       "title": "Custom exercises",
-      "subtitle": "Moderation: merge into the catalog",
-      "hint": "Look-alikes of the catalog and duplicates: merge into a catalog exercise or prepare a new one.",
+      "subtitle": "Read-only: catalog look-alikes and duplicates",
+      "hint": "Catalog look-alikes and duplicates; a ready line and SQL if an exercise belongs in the catalog.",
       "filter": "Filter exercises",
       "filter_all": "All",
       "filter_catalog": "Like the catalog",
@@ -438,16 +438,8 @@
       "templatesCount_other": "{{count}} templates",
       "plansCount_one": "{{count}} plan row",
       "plansCount_other": "{{count}} plan rows",
-      "mergeTitle": "Merge into a catalog exercise",
-      "mergeHint": "Workouts, templates, plans, trainer notes and machine settings move to the catalog exercise, and this one is removed.",
-      "searchCatalog": "Search the catalog",
-      "noSuggestions": "No look-alikes in the catalog — search by hand or prepare a new exercise below",
+      "noSuggestions": "Nothing similar in the catalog",
       "similarity": "{{pct}}% similar",
-      "mergeInto": "Merge into “{{name}}”",
-      "confirm": "“{{source}}” ({{owner}}: {{usage}}) becomes “{{target}}” and the exercise itself is deleted. This can't be undone.",
-      "confirmButton": "Yes, merge",
-      "merged": "Done, everything moved to “{{target}}”. Workouts: {{workouts}}, templates: {{templates}}, plan rows: {{plans}}",
-      "mergeError": "Couldn't merge the exercise",
       "newTitle": "New catalog exercise",
       "newHint": "If the catalog has nothing like it, copy the catalog line and the migration SQL.",
       "nameUk": "Name in Ukrainian",
@@ -459,14 +451,8 @@
       "copied": "Copied",
       "copyError": "Couldn't copy",
       "step1": "Add the JSON line to src/data/exercise-catalog.json, photos to public/exercise-photos/<slug>/, then run npm run gen:seed.",
-      "step2": "Create a new migration with the SQL and apply it: npm run db:push.",
-      "step3": "After the deploy, merge this exercise into the new catalog exercise.",
-      "log": "Admin change log",
-      "logEmpty": "No changes yet",
-      "logMerge_one": "“{{source}}” → “{{target}}” ({{count}} workout)",
-      "logMerge_other": "“{{source}}” → “{{target}}” ({{count}} workouts)",
-      "logAllow": "Allowed to be a trainer: {{name}}",
-      "logDeny": "No longer allowed to be a trainer: {{name}}"
+      "step2": "Create a new migration with the SQL and apply it: npm run db:push. Users' exercises stay as they are.",
+      "similarTitle": "Similar catalog exercises"
     },
     "quality": {
       "title": "Data quality",
@@ -488,6 +474,17 @@
       "reason_jump": "previous best {{prev}} kg",
       "similar": "Look-alike clients",
       "similarHint": "One trainer has several clients with the same name. The trainer can merge them on the client's page."
+    },
+    "log": {
+      "title": "Admin log",
+      "subtitle": "What administrators changed",
+      "hint": "Trainer permissions, blocks, account deletions, request decisions.",
+      "empty": "No changes yet",
+      "merge_one": "“{{source}}” → “{{target}}” ({{count}} workout) — a merge, no longer used",
+      "merge_other": "“{{source}}” → “{{target}}” ({{count}} workouts) — a merge, no longer used",
+      "allow": "Allowed to be a trainer: {{name}}",
+      "deny": "No longer allowed to be a trainer: {{name}}",
+      "other": "{{action}}: {{name}}"
     }
   },
   "templates": {

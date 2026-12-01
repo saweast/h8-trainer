@@ -696,39 +696,10 @@ export function useAdminCustomExercises() {
   })
 }
 
-export interface MergeResult {
-  workout_exercises: number
-  template_exercises: number
-  plan_rows: number
-  client_notes: number
-  settings: number
-}
-
-/** Moves every use of a custom exercise onto a catalog exercise and deletes the custom one. */
-export function useMergeExercise() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ sourceId, targetSlug }: { sourceId: string; targetSlug: string }): Promise<MergeResult> => {
-      const { data, error } = await supabase!.rpc('admin_merge_exercise', { p_source: sourceId, p_target_slug: targetSlug })
-      if (error) throw error
-      return data as unknown as MergeResult
-    },
-    onSuccess: (_result, { sourceId }) => {
-      queryClient.setQueryData<AdminCustomExercise[]>(customExercisesKey, (old) => old?.filter((e) => e.id !== sourceId))
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: customExercisesKey })
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] })
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'content'] })
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'exercise-stats'] })
-    },
-  })
-}
-
 export interface AdminAction {
   id: string
   adminName: string
-  action: 'merge_exercise' | 'set_can_be_trainer'
+  action: 'merge_exercise' | 'set_can_be_trainer' | 'block_user' | 'unblock_user' | 'delete_user' | 'trainer_request'
   targetId: string | null
   targetName: string | null
   details: Record<string, unknown>

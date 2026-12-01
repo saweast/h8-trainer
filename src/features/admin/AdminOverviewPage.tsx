@@ -7,6 +7,7 @@ import {
   Dumbbell,
   FileStack,
   GitMerge,
+  History,
   Radio,
   ShieldCheck,
   Trophy,
@@ -242,6 +243,7 @@ export function AdminOverviewPage() {
         <NavRow to="/admin/content" icon={FileStack} title={t('admin.content.title')} hint={t('admin.content.hint')} />
         <NavRow to="/admin/moderation" icon={GitMerge} title={t('admin.moderation.title')} hint={t('admin.moderation.hint')} />
         <NavRow to="/admin/quality" icon={ShieldCheck} title={t('admin.quality.title')} hint={t('admin.quality.hint')} />
+        <NavRow to="/admin/log" icon={History} title={t('admin.log.title')} hint={t('admin.log.hint')} />
       </nav>
 
       <ExportCard period={period} />
