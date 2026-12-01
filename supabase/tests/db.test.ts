@@ -93,9 +93,12 @@ describe('hardening', () => {
       'admin_actions_log',
       'admin_activity_series',
       'admin_athlete_workouts',
+      'admin_block_user',
       'admin_content',
       'admin_custom_exercises',
       'admin_data_quality',
+      'admin_delete_user',
+      'admin_deletion_preview',
       'admin_exercise_stats',
       'admin_live_workouts',
       'admin_overview',
@@ -103,6 +106,7 @@ describe('hardening', () => {
       'admin_set_can_be_trainer',
       'admin_trainer_clients',
       'admin_trainers',
+      'admin_unblock_user',
       'admin_user',
       'admin_users',
       'admin_workout',
@@ -113,6 +117,8 @@ describe('hardening', () => {
       'create_offline_client',
       'create_plan_from_templates',
       'decline_link_request',
+      'delete_my_account',
+      'deletion_preview',
       'exercise_records',
       'finish_group_workout',
       'finish_workout',
@@ -2593,5 +2599,252 @@ describe('admin moderation', () => {
 
     const group = q.similar_clients.find((g) => g.trainer_id === coach.userId)
     expect(group?.clients.map((c) => c.name.trim().toLowerCase().replace(/\s+/g, ' '))).toEqual(['іван петренко', 'іван петренко'])
+  })
+})
+
+describe('deleting and blocking accounts', () => {
+  let admin: { userId: string; athleteId: string }
+  let coach: { userId: string; athleteId: string }
+  let coach2: { userId: string; athleteId: string }
+  let client: { userId: string; athleteId: string }
+  let member: { userId: string; athleteId: string }
+  let blocked: { userId: string; athleteId: string }
+  let soloOffline: string
+  let sharedOffline: string
+  let customId: string
+  let clientWorkoutId: string
+  let coach2TemplateId: string
+
+  const finished = (athleteId: string, createdBy: string, title: string) =>
+    rows<{ id: string }>(
+      db,
+      `insert into public.workouts (athlete_id, created_by, title, finished_at) values ($1, $2, $3, now()) returning id`,
+      [athleteId, createdBy, title],
+    ).then(([w]) => w.id)
+  const useExercise = (workoutId: string, exerciseId: string) =>
+    rows<{ id: string }>(db, `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`, [
+      workoutId,
+      exerciseId,
+    ]).then(([we]) => db.query(`insert into public.sets (workout_exercise_id, position, weight_kg, reps, completed_at) values ($1, 0, 50, 10, now())`, [we.id]))
+
+  beforeAll(async () => {
+    admin = await createUser('AccountsAdmin')
+    coach = await createUser('AccountsCoach')
+    coach2 = await createUser('AccountsCoachTwo')
+    client = await createUser('AccountsClient')
+    member = await createUser('AccountsMember')
+    blocked = await createUser('AccountsBlocked')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = any($1)`, [[coach.userId, coach2.userId]])
+
+    await asUser(coach.userId, async (tx) => {
+      ;[{ id: soloOffline }] = await rows<{ id: string }>(tx, `select public.create_offline_client('Тільки в коуча') as id`)
+      ;[{ id: sharedOffline }] = await rows<{ id: string }>(tx, `select public.create_offline_client('Спільний') as id`)
+      const [e] = await rows<{ id: string }>(
+        tx,
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Коучева тяга', 'back', 'cable', $1) returning id`,
+        [coach.userId],
+      )
+      customId = e.id
+      await tx.query(`select public.save_template(null, 'Шаблон коуча', null, $1::jsonb)`, [JSON.stringify([{ exercise_id: customId }])])
+    })
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2), ($3, $4), ($3, $5)`, [
+      coach.userId,
+      client.athleteId,
+      coach2.userId,
+      sharedOffline,
+      member.athleteId,
+    ])
+    // Coach's own workout, the solo offline client's history, a session with the client, a package and a plan for them.
+    await useExercise(await finished(coach.athleteId, coach.userId, 'Свій'), customId)
+    await finished(soloOffline, coach.userId, 'Офлайн')
+    await db.query(`insert into public.body_measurements (athlete_id, weight_kg) values ($1, 80)`, [soloOffline])
+    clientWorkoutId = await finished(client.athleteId, coach.userId, 'З коучем')
+    await useExercise(clientWorkoutId, customId)
+    await db.query(`insert into public.memberships (athlete_id, kind, trainer_id, sessions_total) values ($1, 'trainer', $2, 10)`, [
+      client.athleteId,
+      coach.userId,
+    ])
+    await asUser(coach.userId, (tx) =>
+      tx.query(`select public.save_plan(null, $1, 'План клієнта', null, 2, $2::jsonb)`, [
+        client.athleteId,
+        JSON.stringify([{ id: crypto.randomUUID(), name: 'A', rows: [{ id: crypto.randomUUID(), exercise_id: customId, cells: [] }] }]),
+      ]),
+    )
+    // Coach two put the same exercise into their own template.
+    coach2TemplateId = await asUser(coach2.userId, async (tx) => {
+      const [t] = await rows<{ id: string }>(tx, `insert into public.templates (name) values ('Шаблон другого') returning id`)
+      return t.id
+    })
+    await db.query(`insert into public.template_exercises (template_id, exercise_id, position) values ($1, $2, 0)`, [coach2TemplateId, customId])
+    // The member trains with coach two.
+    await finished(member.athleteId, member.userId, 'Сам')
+    await finished(member.athleteId, coach2.userId, 'З другим')
+  })
+
+  it('keeps deletion and blocking RPCs for the right people', async () => {
+    for (const sql of [
+      `select public.admin_deletion_preview('${member.userId}')`,
+      `select public.admin_delete_user('${member.userId}')`,
+      `select public.admin_block_user('${member.userId}', 'x')`,
+      `select public.admin_unblock_user('${member.userId}')`,
+    ]) {
+      await expect(asUser(coach.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec('set local role anon')
+        await tx.query(`select public.delete_my_account()`)
+      }),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it("previews what deleting a trainer removes", async () => {
+    const [{ p }] = await asUser(admin.userId, (tx) =>
+      rows<{ p: Record<string, number> }>(tx, `select public.admin_deletion_preview($1) as p`, [coach.userId]),
+    )
+    expect(p).toMatchObject({
+      workouts: 1,
+      templates: 1,
+      plans: 1,
+      custom_exercises: 1,
+      offline_clients: 1,
+      offline_client_workouts: 1,
+      clients_with_account: 1,
+      packages_sold: 1,
+      exercises_copied: 2,
+    })
+  })
+
+  it('refuses to delete or block yourself or another admin', async () => {
+    await asUser(admin.userId, async () => undefined)
+    for (const [sql, err] of [
+      [`select public.admin_delete_user('${admin.userId}')`, /their own account from the profile/],
+      [`select public.admin_block_user('${admin.userId}', 'x')`, /cannot block themselves/],
+    ] as const) {
+      await expect(asUser(admin.userId, (tx) => tx.query(sql))).rejects.toThrow(err)
+    }
+    const other = await createUser('AccountsOtherAdmin')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [other.userId])
+    await expect(asUser(admin.userId, (tx) => tx.query(`select public.admin_delete_user($1)`, [other.userId]))).rejects.toThrow(
+      /admins cannot be deleted/,
+    )
+    await expect(asUser(admin.userId, (tx) => tx.query(`select public.admin_block_user($1, 'x')`, [other.userId]))).rejects.toThrow(
+      /admins cannot be blocked/,
+    )
+  })
+
+  it('stops the last admin from deleting their account', async () => {
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.query(`update public.profiles set is_admin = false where id <> $1`, [admin.userId])
+        await tx.exec('set local role authenticated')
+        await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin.userId])
+        await tx.query(`select public.delete_my_account()`)
+      }),
+    ).rejects.toThrow(/last admin/)
+    const [{ n }] = await rows<{ n: number }>(db, `select count(*)::int as n from public.profiles where is_admin`)
+    expect(n).toBeGreaterThan(1)
+  })
+
+  it("deletes a trainer and everything only they had, without touching other people's history", async () => {
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_delete_user($1)`, [coach.userId]))
+
+    expect(await rows(db, `select id from auth.users where id = $1`, [coach.userId])).toEqual([])
+    expect(await rows(db, `select id from public.profiles where id = $1`, [coach.userId])).toEqual([])
+    expect(await rows(db, `select id from public.athletes where id = any($1)`, [[coach.athleteId, soloOffline]])).toEqual([])
+    expect(await rows(db, `select trainer_id from public.trainer_athletes where athlete_id = $1`, [sharedOffline])).toEqual([
+      { trainer_id: coach2.userId },
+    ])
+    expect(await rows(db, `select id from public.exercises where id = $1`, [customId])).toEqual([])
+    expect(await rows(db, `select id from public.plans where name = 'План клієнта'`)).toEqual([])
+    expect(await rows(db, `select id from public.memberships where athlete_id = $1`, [client.athleteId])).toEqual([])
+
+    // The client keeps the session, now with an exercise of their own under the same name.
+    const [kept] = await rows<{ created_by: string | null; owner_id: string; name: string }>(
+      db,
+      `select w.created_by, e.owner_id, e.name from public.workouts w
+       join public.workout_exercises we on we.workout_id = w.id join public.exercises e on e.id = we.exercise_id
+       where w.id = $1`,
+      [clientWorkoutId],
+    )
+    expect(kept).toEqual({ created_by: null, owner_id: client.userId, name: 'Коучева тяга' })
+    // No ids of deleted profiles are left behind anywhere.
+    const [{ dangling }] = await rows<{ dangling: number }>(
+      db,
+      `select (select count(*) from public.workouts where created_by is not null and created_by not in (select id from public.profiles))
+            + (select count(*) from public.memberships where created_by is not null and created_by not in (select id from public.profiles))
+            + (select count(*) from public.body_measurements where created_by is not null and created_by not in (select id from public.profiles))
+            + (select count(*) from public.workout_exercises where feedback_by is not null and feedback_by not in (select id from public.profiles))
+         as dangling`,
+    )
+    expect(Number(dangling)).toBe(0)
+    const [tpl] = await rows<{ owner_id: string; name: string }>(
+      db,
+      `select e.owner_id, e.name from public.template_exercises te join public.exercises e on e.id = te.exercise_id where te.template_id = $1`,
+      [coach2TemplateId],
+    )
+    expect(tpl).toEqual({ owner_id: coach2.userId, name: 'Коучева тяга' })
+
+    const log = await asUser(admin.userId, (tx) =>
+      rows<{ action: string; target_name: string | null; details: Record<string, unknown> }>(
+        tx,
+        `select action, target_name, details from public.admin_actions_log(5) where target_id = $1`,
+        [coach.userId],
+      ),
+    )
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatchObject({ action: 'delete_user', target_name: null })
+    expect(JSON.stringify(log[0].details)).not.toContain('AccountsCoach')
+    expect(log[0].details).toMatchObject({ was_trainer: true, offline_clients: 1 })
+  })
+
+  it('lets anyone delete their own account with all their workouts, including the trainer-logged ones', async () => {
+    const [{ p }] = await asUser(member.userId, (tx) => rows<{ p: Record<string, number> }>(tx, `select public.deletion_preview() as p`))
+    expect(p).toMatchObject({ workouts: 2, offline_clients: 0 })
+    await asUser(member.userId, (tx) => tx.query(`select public.delete_my_account()`))
+    expect(await rows(db, `select id from public.profiles where id = $1`, [member.userId])).toEqual([])
+    expect(await rows(db, `select id from public.workouts where athlete_id = $1`, [member.athleteId])).toEqual([])
+    expect(await rows(db, `select trainer_id from public.trainer_athletes where athlete_id = $1`, [member.athleteId])).toEqual([])
+  })
+
+  it('blocks with a reason only the person sees, and unblocks', async () => {
+    await expect(
+      asUser(admin.userId, (tx) => tx.query(`select public.admin_block_user($1, '   ')`, [blocked.userId])),
+    ).rejects.toThrow(/reason is required/)
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_block_user($1, 'Спам у коментарях')`, [blocked.userId]))
+
+    const [{ ban }] = await rows<{ ban: boolean }>(
+      db,
+      `select banned_until > now() + interval '99 years' as ban from auth.users where id = $1`,
+      [blocked.userId],
+    )
+    expect(ban).toBe(true)
+    await asUser(blocked.userId, async (tx) => {
+      expect(await rows(tx, `select reason from public.account_blocks`)).toEqual([{ reason: 'Спам у коментарях' }])
+    })
+    await asUser(coach2.userId, async (tx) => {
+      expect(await rows(tx, `select reason from public.account_blocks`)).toEqual([])
+    })
+    await expect(
+      asUser(coach2.userId, (tx) => tx.query(`insert into public.account_blocks (user_id, reason) values ($1, 'x')`, [coach2.userId])),
+    ).rejects.toThrow(/permission denied/)
+    const users = await asUser(admin.userId, (tx) =>
+      rows<{ id: string; block_reason: string | null }>(tx, `select id, block_reason from public.admin_users() where id = $1`, [blocked.userId]),
+    )
+    expect(users).toEqual([{ id: blocked.userId, block_reason: 'Спам у коментарях' }])
+
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_unblock_user($1)`, [blocked.userId]))
+    expect(await rows(db, `select banned_until from auth.users where id = $1`, [blocked.userId])).toEqual([{ banned_until: null }])
+    expect(await rows(db, `select user_id from public.account_blocks where user_id = $1`, [blocked.userId])).toEqual([])
+    const log = await asUser(admin.userId, (tx) =>
+      rows<{ action: string; target_name: string }>(tx, `select action, target_name from public.admin_actions_log(10) where target_id = $1`, [
+        blocked.userId,
+      ]),
+    )
+    expect(log).toEqual([
+      { action: 'unblock_user', target_name: 'AccountsBlocked' },
+      { action: 'block_user', target_name: 'AccountsBlocked' },
+    ])
   })
 })

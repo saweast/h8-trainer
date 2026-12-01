@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { useAuth } from '@/features/auth/authContext'
 import { WorkoutList } from '@/features/workout/WorkoutList'
 import { currentLanguage } from '@/i18n'
 import { dateLocale, relativeDay } from '@/lib/dates'
@@ -19,9 +20,10 @@ import {
   type AdminUserDetail,
   type ContentKind,
 } from './api'
+import { AccountActions, BlockStatus } from './AccountActions'
 import { BackHeader } from './BackHeader'
 import { useLastActiveLabel } from './lastActive'
-import { RoleBadges } from './RoleBadges'
+import { BlockedBadge, RoleBadges } from './RoleBadges'
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -42,6 +44,7 @@ export function AdminUserPage() {
   const setCanBeTrainer = useSetCanBeTrainer()
   const lastActive = useLastActiveLabel()
   const [now] = useState(() => Date.now())
+  const { user: me } = useAuth()
 
   if (isPending) return <Skeleton className="h-64 rounded-2xl" />
   if (isError || !user) {
@@ -68,12 +71,15 @@ export function AdminUserPage() {
           <h1 className="font-heading flex items-center gap-1.5 text-lg leading-tight">
             <span className="truncate">{user.displayName || '—'}</span>
             <RoleBadges isAdmin={user.isAdmin} isTrainer={user.isTrainer} />
+            {user.blockedAt ? <BlockedBadge /> : null}
           </h1>
           <p className="truncate text-xs text-muted-foreground">
             {t('admin.user.registered', { date: registered })} · {lastActive(user, now)}
           </p>
         </div>
       </BackHeader>
+
+      <BlockStatus user={user} />
 
       {user.trainers.length ? (
         <p className="flex flex-wrap items-center gap-1.5 text-sm">
@@ -126,6 +132,7 @@ export function AdminUserPage() {
       <CreatedSection user={user} />
       {user.canBeTrainer || user.clientsCount ? <ClientsSection userId={user.id} /> : null}
       <OwnWorkoutsSection athleteId={user.athleteId} />
+      {user.isAdmin || user.id === me?.id ? null : <AccountActions user={user} />}
     </div>
   )
 }

@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_blocks: {
+        Row: {
+          blocked_at: string
+          blocked_by: string | null
+          reason: string
+          user_id: string
+        }
+        Insert: {
+          blocked_at?: string
+          blocked_by?: string | null
+          reason: string
+          user_id: string
+        }
+        Update: {
+          blocked_at?: string
+          blocked_by?: string | null
+          reason?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_blocks_blocked_by_fkey"
+            columns: ["blocked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "account_blocks_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       admin_actions: {
         Row: {
           action: string
@@ -1481,6 +1517,10 @@ export type Database = {
           volume_kg: number
         }[]
       }
+      admin_block_user: {
+        Args: { p_reason: string; p_user: string }
+        Returns: undefined
+      }
       admin_content: {
         Args: {
           p_before?: string
@@ -1520,6 +1560,8 @@ export type Database = {
         }[]
       }
       admin_data_quality: { Args: never; Returns: Json }
+      admin_delete_user: { Args: { p_user: string }; Returns: Json }
+      admin_deletion_preview: { Args: { p_user: string }; Returns: Json }
       admin_exercise_stats: {
         Args: { p_days?: number; p_tz?: string }
         Returns: {
@@ -1600,11 +1642,14 @@ export type Database = {
           trainer_id: string
         }[]
       }
+      admin_unblock_user: { Args: { p_user: string }; Returns: undefined }
       admin_user: { Args: { p_user: string }; Returns: Json }
       admin_users: {
         Args: never
         Returns: {
           avatar_url: string
+          block_reason: string
+          blocked_at: string
           can_be_trainer: boolean
           clients_count: number
           created_at: string
@@ -1656,6 +1701,8 @@ export type Database = {
         Returns: string
       }
       decline_link_request: { Args: { p_id: string }; Returns: undefined }
+      delete_my_account: { Args: never; Returns: Json }
+      deletion_preview: { Args: never; Returns: Json }
       exercise_records: {
         Args: { p_athlete: string; p_exclude_workout?: string }
         Returns: {

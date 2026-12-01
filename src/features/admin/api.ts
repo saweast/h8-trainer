@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Equipment, MuscleGroup } from '@/data/exercises'
+import type { DeletionPreview } from '@/features/account/api'
 import type { WorkoutSummary } from '@/features/workout/api'
 import type { CohortCell } from '@/lib/adminAnalytics'
 import type { ActivityDay, AdminPeriod } from '@/lib/adminSeries'
@@ -25,6 +26,8 @@ export interface AdminUser {
   lastWorkoutAt: string | null
   /** Last local day the app was opened, "YYYY-MM-DD" */
   lastOpenedOn: string | null
+  blockedAt: string | null
+  blockReason: string | null
 }
 
 const usersKey = ['admin', 'users'] as const
@@ -50,6 +53,8 @@ export function useAdminUsers(enabled = true) {
         sessionsCount: r.sessions_count,
         lastWorkoutAt: r.last_workout_at ?? null,
         lastOpenedOn: r.last_opened_on ?? null,
+        blockedAt: r.blocked_at ?? null,
+        blockReason: r.block_reason ?? null,
       }))
     },
   })
@@ -394,6 +399,8 @@ export interface AdminUserDetail {
   programs: number
   planTemplates: number
   clientPlans: number
+  blockedAt: string | null
+  blockReason: string | null
 }
 
 interface AdminUserJson {
@@ -419,6 +426,8 @@ interface AdminUserJson {
   programs: number
   plan_templates: number
   client_plans: number
+  blocked_at: string | null
+  block_reason: string | null
 }
 
 export function useAdminUser(userId: string | undefined) {
@@ -453,6 +462,8 @@ export function useAdminUser(userId: string | undefined) {
         programs: u.programs,
         planTemplates: u.plan_templates,
         clientPlans: u.client_plans,
+        blockedAt: u.blocked_at ?? null,
+        blockReason: u.block_reason ?? null,
       }
     },
   })
@@ -757,6 +768,66 @@ export function useAdminDataQuality() {
       const { data, error } = await supabase!.rpc('admin_data_quality')
       if (error) throw error
       return data as unknown as DataQuality
+    },
+  })
+}
+
+// Accounts ------------------------------------------------------------------------------------
+
+function useAccountChange<TInput extends { userId: string }>(run: (input: TInput) => Promise<void>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: run,
+    onSettled: (_data, _error, { userId }) => {
+      void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: userKey(userId) })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] })
+    },
+  })
+}
+
+/** Blocks sign-in for a user (not an admin, not yourself) and shows them the reason. */
+export function useBlockUser() {
+  return useAccountChange(async ({ userId, reason }: { userId: string; reason: string }) => {
+    const { error } = await supabase!.rpc('admin_block_user', { p_user: userId, p_reason: reason })
+    if (error) throw error
+  })
+}
+
+export function useUnblockUser() {
+  return useAccountChange(async ({ userId }: { userId: string }) => {
+    const { error } = await supabase!.rpc('admin_unblock_user', { p_user: userId })
+    if (error) throw error
+  })
+}
+
+export function useAdminDeletionPreview(userId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'deletion-preview', userId],
+    enabled: Boolean(supabase && userId) && enabled,
+    staleTime: 0,
+    queryFn: async (): Promise<DeletionPreview | null> => {
+      const { data, error } = await supabase!.rpc('admin_deletion_preview', { p_user: userId! })
+      if (error) throw error
+      return (data as unknown as DeletionPreview | null) ?? null
+    },
+  })
+}
+
+/** Deletes a user's account and data for good (not an admin, not yourself). */
+export function useAdminDeleteUser() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ userId }: { userId: string }) => {
+      const { error } = await supabase!.rpc('admin_delete_user', { p_user: userId })
+      if (error) throw error
+    },
+    onSuccess: (_data, { userId }) => {
+      queryClient.setQueryData<AdminUser[]>(usersKey, (old) => old?.filter((u) => u.id !== userId))
+      queryClient.removeQueries({ queryKey: userKey(userId) })
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin'] })
     },
   })
 }
