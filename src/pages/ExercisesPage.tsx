@@ -12,11 +12,14 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EXERCISE_CATALOG, MUSCLE_GROUPS, exerciseName, namesMatch, type Equipment, type MuscleGroup } from '@/data/exercises'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
-import { useExercises } from '@/features/exercises/api'
+import { useExercises, useFavoriteExercises } from '@/features/exercises/api'
+import { FavoriteButton } from '@/features/exercises/FavoriteButton'
 import { ExerciseThumb } from '@/features/exercises/guide/ExerciseThumb'
 import { CreateExerciseForm } from '@/features/exercises/CreateExerciseForm'
 import { currentLanguage } from '@/i18n'
+import { favoritesFirst } from '@/lib/favorites'
 import { isSupabaseConfigured } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
 
 interface Row {
   key: string
@@ -25,6 +28,7 @@ interface Row {
   muscle: MuscleGroup
   equipment: Equipment
   custom: boolean
+  favorite: boolean
 }
 
 const DEMO_ROWS: Row[] = EXERCISE_CATALOG.map((e) => ({
@@ -34,12 +38,14 @@ const DEMO_ROWS: Row[] = EXERCISE_CATALOG.map((e) => ({
   muscle: e.muscle,
   equipment: e.equipment,
   custom: false,
+  favorite: false,
 }))
 
 export function ExercisesPage() {
   const { t } = useTranslation()
   const lang = currentLanguage()
   const { data: exercises, isPending } = useExercises()
+  const { data: favorites } = useFavoriteExercises()
   const { data: athleteId } = useMyAthleteId()
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState<MuscleGroup | null>(null)
@@ -56,18 +62,21 @@ export function ExercisesPage() {
             muscle: e.muscle,
             equipment: e.equipment,
             custom: e.ownerId !== null,
+            favorite: favorites?.has(e.id) ?? false,
           }))
         : DEMO_ROWS,
-    [exercises],
+    [exercises, favorites],
   )
   const groups = useMemo(() => MUSCLE_GROUPS.filter((m) => all.some((e) => e.muscle === m)), [all])
   const rows = useMemo(
     () =>
-      all
-        .filter(
+      favoritesFirst(
+        all.filter(
           (e) => (!muscle || e.muscle === muscle) && namesMatch([exerciseName(e, 'uk'), exerciseName(e, 'en')], deferredQuery),
-        )
-        .sort((a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang)),
+        ),
+        (e) => e.favorite,
+        (a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang),
+      ),
     [all, muscle, deferredQuery, lang],
   )
 
@@ -176,14 +185,34 @@ function ExerciseRow({ row }: { row: Row }) {
       {row.custom ? (
         <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">{t('picker.custom')}</span>
       ) : null}
+      {/* room for the star, which sits on top: a button can't live inside the link */}
+      <span className="size-11 shrink-0" aria-hidden />
     </>
   )
+  const star = (
+    <FavoriteButton
+      exerciseId={row.key}
+      name={exerciseName(row, lang)}
+      favorite={row.favorite}
+      className={cn('absolute top-1/2 -translate-y-1/2', isSupabaseConfigured ? 'right-10' : 'right-3')}
+    />
+  )
   // Demo rows have no database id, so there is no detail page to open.
-  if (!isSupabaseConfigured) return <div className="flex min-h-14 items-center gap-3 px-3 py-2">{content}</div>
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="relative">
+        <div className="flex min-h-14 items-center gap-3 px-3 py-2">{content}</div>
+        {star}
+      </div>
+    )
+  }
   return (
-    <Link to={`/exercises/${row.key}`} className="flex min-h-14 items-center gap-3 px-3 py-2 transition-colors hover:bg-secondary/50">
-      {content}
-      <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-    </Link>
+    <div className="relative">
+      <Link to={`/exercises/${row.key}`} className="flex min-h-14 items-center gap-3 px-3 py-2 transition-colors hover:bg-secondary/50">
+        {content}
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </Link>
+      {star}
+    </div>
   )
 }

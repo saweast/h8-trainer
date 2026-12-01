@@ -11,8 +11,10 @@ import { useMode } from '@/features/mode/modeContext'
 import { NoteIcon, NoteTarget } from '@/features/notes/ClientNotes'
 import { noteFlag, useClientNotes } from '@/features/notes/api'
 import { currentLanguage } from '@/i18n'
+import { favoritesFirst } from '@/lib/favorites'
 import { cn } from '@/lib/utils'
-import { useExercises, type Exercise } from './api'
+import { useExercises, useFavoriteExercises, type Exercise } from './api'
+import { FavoriteButton } from './FavoriteButton'
 import { ExerciseHintButton } from './guide/ExerciseHintButton'
 import { ExerciseThumb } from './guide/ExerciseThumb'
 import { CreateExerciseForm } from './CreateExerciseForm'
@@ -44,6 +46,7 @@ export function ExercisePicker({
   const { t } = useTranslation()
   const lang = currentLanguage()
   const { data: exercises, isPending } = useExercises()
+  const { data: favorites } = useFavoriteExercises()
   const { isTrainer } = useMode()
   // the trainer's notes about this client (none for anyone else, RLS decides)
   const { data: notes } = useClientNotes(athleteId, isTrainer && open)
@@ -61,8 +64,12 @@ export function ExercisePicker({
         (!muscle || e.muscle === muscle) &&
         namesMatch([exerciseName(e, 'uk'), exerciseName(e, 'en')], deferredQuery),
     )
-    return items.sort((a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang))
-  }, [exercises, muscle, deferredQuery, lang, catalogOnly])
+    return favoritesFirst(
+      items,
+      (e) => favorites?.has(e.id) ?? false,
+      (a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang),
+    )
+  }, [exercises, favorites, muscle, deferredQuery, lang, catalogOnly])
 
   const close = (next: boolean) => {
     onOpenChange(next)
@@ -205,6 +212,7 @@ export function ExercisePicker({
                           <Plus className="size-4 text-muted-foreground" aria-hidden />
                         )}
                       </button>
+                      <FavoriteButton exerciseId={e.id} name={exerciseName(e, lang)} favorite={favorites?.has(e.id) ?? false} />
                       <ExerciseHintButton exercise={e} className="-mr-2" />
                     </li>
                     )

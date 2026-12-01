@@ -81,7 +81,9 @@
     "count_one": "{{count}} вправа",
     "count_few": "{{count}} вправи",
     "count_many": "{{count}} вправ",
-    "count_other": "{{count}} вправи"
+    "count_other": "{{count}} вправи",
+    "favoriteFor": "Улюблена: {{name}}",
+    "favoriteError": "Не вдалося зберегти улюблене"
   },
   "muscle": {
     "chest": "Груди",

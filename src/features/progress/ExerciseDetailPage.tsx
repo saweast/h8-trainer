@@ -15,7 +15,8 @@ import { exerciseName } from '@/data/exercises'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAthlete } from '@/features/trainer/api'
 import { ExerciseGuideSection } from '@/features/exercises/guide/ExerciseGuideSection'
-import { useDeleteExercise, useExerciseMap } from '@/features/exercises/api'
+import { useDeleteExercise, useExerciseMap, useFavoriteExercises } from '@/features/exercises/api'
+import { FavoriteButton } from '@/features/exercises/FavoriteButton'
 import { useIsMine } from '@/features/templates/api'
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
@@ -48,6 +49,7 @@ export function ExerciseDetailPage() {
   const athleteId = params.get('athlete') ?? myAthleteId
   const { data: other } = useAthlete(params.get('athlete') ?? undefined)
   const { map: exercises, isPending: exercisesPending } = useExerciseMap()
+  const { data: favorites } = useFavoriteExercises()
   const { data: sessions, isPending } = useExerciseSessions(athleteId, exerciseId)
   const [metric, setMetric] = useState<Metric>('e1rm')
   const [asTable, setAsTable] = useState(false)
@@ -119,6 +121,14 @@ export function ExerciseDetailPage() {
           ) : null}
           {exercise?.archived ? <p className="mt-0.5 text-xs text-muted-foreground">{t('exerciseDetail.archivedNote')}</p> : null}
         </div>
+        {exercise && !exercise.archived ? (
+          <FavoriteButton
+            exerciseId={exercise.id}
+            name={exerciseName(exercise, lang)}
+            favorite={favorites?.has(exercise.id) ?? false}
+            className={canDelete ? undefined : '-mr-2'}
+          />
+        ) : null}
         {canDelete ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

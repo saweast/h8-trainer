@@ -3707,3 +3707,67 @@ describe('streak pause', () => {
     )
   })
 })
+
+describe('favorite exercises', () => {
+  let me: { userId: string; athleteId: string }
+  let stranger: { userId: string; athleteId: string }
+  let strangersExercise: string
+  let myExercise: string
+
+  const star = (who: { userId: string }, exerciseId: string, userId = who.userId) =>
+    asUser(who.userId, (tx) =>
+      tx.query(`insert into public.favorite_exercises (user_id, exercise_id) values ($1, $2) on conflict do nothing`, [userId, exerciseId]),
+    )
+  const starred = (who: { userId: string }) =>
+    asUser(who.userId, async (tx) =>
+      (await rows<{ exercise_id: string }>(tx, `select exercise_id from public.favorite_exercises order by exercise_id`)).map(
+        (r) => r.exercise_id,
+      ),
+    )
+
+  beforeAll(async () => {
+    me = await createUser('Starrer')
+    stranger = await createUser('StarStranger')
+    const [mine] = await asUser(me.userId, (tx) =>
+      rows<{ id: string }>(
+        tx,
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Моя тяга', 'back', 'machine', $1) returning id`,
+        [me.userId],
+      ),
+    )
+    myExercise = mine.id
+    const [theirs] = await asUser(stranger.userId, (tx) =>
+      rows<{ id: string }>(
+        tx,
+        `insert into public.exercises (name, muscle_group, equipment, owner_id) values ('Чужа тяга', 'back', 'machine', $1) returning id`,
+        [stranger.userId],
+      ),
+    )
+    strangersExercise = theirs.id
+  })
+
+  it('stars catalog and own exercises, once each, seen only by the person', async () => {
+    await star(me, benchId)
+    await star(me, benchId)
+    await star(me, myExercise)
+    expect(await starred(me)).toEqual([benchId, myExercise].sort())
+    expect(await starred(stranger)).toEqual([])
+  })
+
+  it('refuses stars for someone else or on exercises the person cannot see', async () => {
+    await expect(star(stranger, benchId, me.userId)).rejects.toThrow(/row-level security/)
+    await expect(star(me, strangersExercise)).rejects.toThrow(/row-level security/)
+    await expect(asUser(me.userId, (tx) => tx.query(`update public.favorite_exercises set created_at = now()`))).rejects.toThrow(
+      /permission denied/,
+    )
+  })
+
+  it('unstars, and drops stars with the exercise', async () => {
+    await asUser(stranger.userId, (tx) => tx.query(`delete from public.favorite_exercises where exercise_id = $1`, [benchId]))
+    expect(await starred(me)).toContain(benchId)
+    await asUser(me.userId, (tx) => tx.query(`delete from public.favorite_exercises where exercise_id = $1`, [benchId]))
+    expect(await starred(me)).toEqual([myExercise])
+    await asUser(me.userId, (tx) => tx.query(`delete from public.exercises where id = $1`, [myExercise]))
+    expect(await starred(me)).toEqual([])
+  })
+})

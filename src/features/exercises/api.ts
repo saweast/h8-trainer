@@ -164,6 +164,52 @@ export function useDeleteExercise() {
   })
 }
 
+export const favoritesKey = (userId: string | undefined) => ['favorite-exercises', userId] as const
+
+/** Ids of the exercises I starred: mine, wherever I pick exercises (for myself or a client). */
+export function useFavoriteExercises() {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: favoritesKey(user?.id),
+    enabled: Boolean(supabase && user),
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase!.from('favorite_exercises').select('exercise_id')
+      if (error) throw error
+      return new Set(data.map((r) => r.exercise_id))
+    },
+  })
+}
+
+/** Stars or unstars an exercise; the list reorders at once and rolls back on failure. */
+export function useToggleFavorite() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const key = favoritesKey(user?.id)
+  return useMutation({
+    mutationFn: async ({ exerciseId, favorite }: { exerciseId: string; favorite: boolean }) => {
+      const { error } = favorite
+        ? await supabase!.from('favorite_exercises').upsert({ user_id: user!.id, exercise_id: exerciseId }, { ignoreDuplicates: true })
+        : await supabase!.from('favorite_exercises').delete().eq('user_id', user!.id).eq('exercise_id', exerciseId)
+      if (error) throw error
+    },
+    onMutate: async ({ exerciseId, favorite }) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<Set<string>>(key)
+      queryClient.setQueryData<Set<string>>(key, (old) => {
+        const next = new Set(old)
+        if (favorite) next.add(exerciseId)
+        else next.delete(exerciseId)
+        return next
+      })
+      return { previous }
+    },
+    onError: (_error, _vars, context) => {
+      queryClient.setQueryData(key, context?.previous)
+    },
+  })
+}
+
 export interface ExerciseSettings {
   setupNotes: string | null
   restS: number | null
