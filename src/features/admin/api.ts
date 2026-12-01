@@ -90,6 +90,9 @@ export function useSetCanBeTrainer() {
       void queryClient.invalidateQueries({ queryKey: usersKey })
       void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] })
       void queryClient.invalidateQueries({ queryKey: userKey(userId) })
+      // Switching the permission on settles a pending request.
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'trainer-requests'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'badges'] })
       // The admin may have changed their own permission.
       void queryClient.invalidateQueries({ queryKey: ['profile', userId] })
     },
@@ -828,6 +831,90 @@ export function useAdminDeleteUser() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
+  })
+}
+
+// Trainer requests ----------------------------------------------------------------------------
+
+export interface AdminTrainerRequest {
+  id: string
+  userId: string
+  displayName: string
+  avatarUrl: string | null
+  registeredAt: string
+  workoutsCount: number
+  canBeTrainer: boolean
+  message: string | null
+  status: 'pending' | 'approved' | 'declined' | 'cancelled'
+  declineReason: string | null
+  createdAt: string
+  decidedAt: string | null
+  decidedByName: string | null
+}
+
+/** Pending requests (oldest first) or the decided history (newest first). */
+export function useAdminTrainerRequests(history: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'trainer-requests', history],
+    enabled: Boolean(supabase),
+    queryFn: async (): Promise<AdminTrainerRequest[]> => {
+      const { data, error } = await supabase!.rpc('admin_trainer_requests', { p_history: history })
+      if (error) throw error
+      return data.map((r) => ({
+        id: r.id,
+        userId: r.user_id,
+        displayName: r.display_name,
+        avatarUrl: r.avatar_url ?? null,
+        registeredAt: r.registered_at,
+        workoutsCount: r.workouts_count,
+        canBeTrainer: r.can_be_trainer,
+        message: r.message ?? null,
+        status: r.status as AdminTrainerRequest['status'],
+        declineReason: r.decline_reason ?? null,
+        createdAt: r.created_at,
+        decidedAt: r.decided_at ?? null,
+        decidedByName: r.decided_by_name ?? null,
+      }))
+    },
+  })
+}
+
+export function useDecideTrainerRequest() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, approve, reason }: { id: string; approve: boolean; reason?: string }) => {
+      const { error } = await supabase!.rpc('admin_decide_trainer_request', { p_id: id, p_approve: approve, p_reason: reason })
+      if (error) throw error
+    },
+    onSuccess: (_data, { id }) => {
+      queryClient.setQueryData<AdminTrainerRequest[]>(['admin', 'trainer-requests', false], (old) => old?.filter((r) => r.id !== id))
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'trainer-requests'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'badges'] })
+      void queryClient.invalidateQueries({ queryKey: usersKey })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'user'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] })
+    },
+  })
+}
+
+export interface AdminBadges {
+  trainerRequests: number
+}
+
+/** Small counters for the admin's links (pending trainer requests). */
+export function useAdminBadges(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'badges'],
+    enabled: Boolean(supabase) && enabled,
+    refetchInterval: 5 * 60_000,
+    queryFn: async (): Promise<AdminBadges> => {
+      const { data, error } = await supabase!.rpc('admin_badges')
+      if (error) throw error
+      const b = data as unknown as { trainer_requests: number }
+      return { trainerRequests: b.trainer_requests }
     },
   })
 }

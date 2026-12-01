@@ -1052,6 +1052,54 @@ export type Database = {
           },
         ]
       }
+      trainer_requests: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decline_reason: string | null
+          id: string
+          message: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decline_reason?: string | null
+          id?: string
+          message?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decline_reason?: string | null
+          id?: string
+          message?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trainer_requests_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trainer_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_activity_days: {
         Row: {
           day: string
@@ -1517,6 +1565,7 @@ export type Database = {
           volume_kg: number
         }[]
       }
+      admin_badges: { Args: never; Returns: Json }
       admin_block_user: {
         Args: { p_reason: string; p_user: string }
         Returns: undefined
@@ -1560,6 +1609,10 @@ export type Database = {
         }[]
       }
       admin_data_quality: { Args: never; Returns: Json }
+      admin_decide_trainer_request: {
+        Args: { p_approve: boolean; p_id: string; p_reason?: string }
+        Returns: undefined
+      }
       admin_delete_user: { Args: { p_user: string }; Returns: Json }
       admin_deletion_preview: { Args: { p_user: string }; Returns: Json }
       admin_exercise_stats: {
@@ -1623,6 +1676,24 @@ export type Database = {
           workouts_count: number
         }[]
       }
+      admin_trainer_requests: {
+        Args: { p_history?: boolean }
+        Returns: {
+          avatar_url: string
+          can_be_trainer: boolean
+          created_at: string
+          decided_at: string
+          decided_by_name: string
+          decline_reason: string
+          display_name: string
+          id: string
+          message: string
+          registered_at: string
+          status: string
+          user_id: string
+          workouts_count: number
+        }[]
+      }
       admin_trainers: {
         Args: { p_days?: number; p_tz?: string }
         Returns: {
@@ -1681,6 +1752,7 @@ export type Database = {
           volume_kg: number
         }[]
       }
+      cancel_trainer_request: { Args: never; Returns: undefined }
       claim_invite: { Args: { p_code: string }; Returns: string }
       close_stale_workouts: { Args: { p_athlete: string }; Returns: number }
       copy_plan: {
@@ -1785,6 +1857,7 @@ export type Database = {
         Args: { p_athlete: string; p_email: string }
         Returns: string
       }
+      request_trainer: { Args: { p_message?: string }; Returns: string }
       save_plan: {
         Args: {
           p_athlete: string

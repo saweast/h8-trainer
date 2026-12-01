@@ -93,10 +93,12 @@ describe('hardening', () => {
       'admin_actions_log',
       'admin_activity_series',
       'admin_athlete_workouts',
+      'admin_badges',
       'admin_block_user',
       'admin_content',
       'admin_custom_exercises',
       'admin_data_quality',
+      'admin_decide_trainer_request',
       'admin_delete_user',
       'admin_deletion_preview',
       'admin_exercise_stats',
@@ -105,12 +107,14 @@ describe('hardening', () => {
       'admin_retention_cohorts',
       'admin_set_can_be_trainer',
       'admin_trainer_clients',
+      'admin_trainer_requests',
       'admin_trainers',
       'admin_unblock_user',
       'admin_user',
       'admin_users',
       'admin_workout',
       'admin_workouts_export',
+      'cancel_trainer_request',
       'claim_invite',
       'close_stale_workouts',
       'copy_plan',
@@ -129,6 +133,7 @@ describe('hardening', () => {
       'next_plan_slot',
       'next_program_template',
       'request_client_link',
+      'request_trainer',
       'save_plan',
       'save_program',
       'save_template',
@@ -2846,5 +2851,116 @@ describe('deleting and blocking accounts', () => {
       { action: 'unblock_user', target_name: 'AccountsBlocked' },
       { action: 'block_user', target_name: 'AccountsBlocked' },
     ])
+  })
+})
+
+describe('trainer requests', () => {
+  let admin: { userId: string; athleteId: string }
+  let asker: { userId: string; athleteId: string }
+  let other: { userId: string; athleteId: string }
+
+  const requestsOf = (userId: string) =>
+    rows<{ status: string; message: string | null; decline_reason: string | null }>(
+      db,
+      `select status, message, decline_reason from public.trainer_requests where user_id = $1 order by created_at, status`,
+      [userId],
+    )
+  const pendingId = async (userId: string) =>
+    (await rows<{ id: string }>(db, `select id from public.trainer_requests where user_id = $1 and status = 'pending'`, [userId]))[0]?.id
+
+  beforeAll(async () => {
+    admin = await createUser('RequestsAdmin')
+    asker = await createUser('RequestsAsker')
+    other = await createUser('RequestsOther')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+  })
+
+  it('keeps request handling for admins and writes for the functions', async () => {
+    for (const sql of [
+      `select * from public.admin_trainer_requests()`,
+      `select public.admin_decide_trainer_request(gen_random_uuid(), true)`,
+      `select public.admin_badges()`,
+    ]) {
+      await expect(asUser(asker.userId, (tx) => tx.query(sql))).rejects.toThrow(/admins only/)
+    }
+    await expect(
+      asUser(asker.userId, (tx) => tx.query(`insert into public.trainer_requests (user_id) values ($1)`, [asker.userId])),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('takes one pending request at a time and lets the user cancel it', async () => {
+    await asUser(asker.userId, (tx) => tx.query(`select public.request_trainer('  Працюю в залі Олімп 5 років  ')`))
+    await expect(asUser(asker.userId, (tx) => tx.query(`select public.request_trainer(null)`))).rejects.toThrow(/already pending/)
+    await asUser(asker.userId, (tx) => tx.query(`select public.cancel_trainer_request()`))
+    await asUser(asker.userId, (tx) => tx.query(`select public.request_trainer(null)`))
+    expect(await requestsOf(asker.userId)).toEqual([
+      { status: 'cancelled', message: 'Працюю в залі Олімп 5 років', decline_reason: null },
+      { status: 'pending', message: null, decline_reason: null },
+    ])
+    // Others don't see it.
+    await asUser(other.userId, async (tx) => {
+      expect(await rows(tx, `select id from public.trainer_requests`)).toEqual([])
+    })
+    const [{ b }] = await asUser(admin.userId, (tx) => rows<{ b: { trainer_requests: number } }>(tx, `select public.admin_badges() as b`))
+    expect(b.trainer_requests).toBeGreaterThanOrEqual(1)
+  })
+
+  it('declines only with a reason, then makes the user wait 7 days', async () => {
+    const id = await pendingId(asker.userId)
+    await expect(
+      asUser(admin.userId, (tx) => tx.query(`select public.admin_decide_trainer_request($1, false, '  ')`, [id])),
+    ).rejects.toThrow(/reason is required/)
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_decide_trainer_request($1, false, 'Додай досвід і зал')`, [id]))
+    await expect(
+      asUser(admin.userId, (tx) => tx.query(`select public.admin_decide_trainer_request($1, true)`, [id])),
+    ).rejects.toThrow(/already declined/)
+
+    await asUser(asker.userId, async (tx) => {
+      const [mine] = await rows(tx, `select status, decline_reason from public.trainer_requests where id = $1`, [id])
+      expect(mine).toEqual({ status: 'declined', decline_reason: 'Додай досвід і зал' })
+    })
+    await expect(asUser(asker.userId, (tx) => tx.query(`select public.request_trainer('ще раз')`))).rejects.toThrow(/declined recently/)
+
+    await db.query(`update public.trainer_requests set decided_at = now() - interval '8 days' where id = $1`, [id])
+    await asUser(asker.userId, (tx) => tx.query(`select public.request_trainer('Тепер з досвідом')`))
+  })
+
+  it('approving grants the permission and is logged; then no more requests', async () => {
+    const history = await asUser(admin.userId, (tx) =>
+      rows<{ user_id: string; status: string }>(tx, `select user_id, status from public.admin_trainer_requests(true) where user_id = $1`, [asker.userId]),
+    )
+    expect(history.map((r) => r.status).sort()).toEqual(['cancelled', 'declined'])
+    const pending = await asUser(admin.userId, (tx) =>
+      rows<{ id: string; message: string; workouts_count: number }>(
+        tx,
+        `select id, message, workouts_count from public.admin_trainer_requests() where user_id = $1`,
+        [asker.userId],
+      ),
+    )
+    expect(pending).toEqual([{ id: await pendingId(asker.userId), message: 'Тепер з досвідом', workouts_count: 0 }])
+
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_decide_trainer_request($1, true)`, [pending[0].id]))
+    const [profile] = await rows(db, `select can_be_trainer, is_trainer from public.profiles where id = $1`, [asker.userId])
+    expect(profile).toEqual({ can_be_trainer: true, is_trainer: false })
+    await expect(asUser(asker.userId, (tx) => tx.query(`select public.request_trainer(null)`))).rejects.toThrow(/already allowed/)
+
+    const log = await asUser(admin.userId, (tx) =>
+      rows<{ action: string; target_name: string; details: Record<string, unknown> }>(
+        tx,
+        `select action, target_name, details from public.admin_actions_log(20) where target_id = $1`,
+        [asker.userId],
+      ),
+    )
+    expect(log.map((l) => [l.action, l.details.approved])).toEqual([
+      ['trainer_request', true],
+      ['trainer_request', false],
+    ])
+    expect(log[1].details.reason).toBe('Додай досвід і зал')
+  })
+
+  it('settles a pending request when the admin switches the permission on by hand', async () => {
+    await asUser(other.userId, (tx) => tx.query(`select public.request_trainer(null)`))
+    await asUser(admin.userId, (tx) => tx.query(`select public.admin_set_can_be_trainer($1, true)`, [other.userId]))
+    expect((await requestsOf(other.userId)).map((r) => r.status)).toEqual(['approved'])
   })
 })

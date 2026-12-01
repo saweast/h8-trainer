@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTheme } from 'next-themes'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
+import { CountBadge } from '@/components/common/CountBadge'
 import { PageHeader } from '@/components/common/PageHeader'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { UserAvatar } from '@/components/common/UserAvatar'
@@ -11,7 +12,9 @@ import { Switch } from '@/components/ui/switch'
 import { DeleteAccountDrawer } from '@/features/account/DeleteAccountDrawer'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { useAuth } from '@/features/auth/authContext'
+import { useAdminBadges } from '@/features/admin/api'
 import { useDataExport } from '@/features/export/useDataExport'
+import { TrainerApprovedHint, TrainerRequestCard } from '@/features/trainerRequest/TrainerRequestCard'
 import { useMode } from '@/features/mode/modeContext'
 import { currentLanguage, type Language } from '@/i18n'
 
@@ -26,6 +29,7 @@ export function ProfilePage() {
   const { data: athleteId } = useMyAthleteId()
   const dataExport = useDataExport({ athleteId, athleteUserId: user?.id ?? null, who: user?.displayName ?? '' })
   const [deleting, setDeleting] = useState(false)
+  const badges = useAdminBadges(isAdmin)
 
   const toggleTrainer = (value: boolean) => {
     setIsTrainer(value)
@@ -75,14 +79,17 @@ export function ProfilePage() {
       </section>
 
       {canBeTrainer ? (
-        <label className="flex items-start gap-3 rounded-2xl border bg-card p-4">
-          <div className="flex-1">
-            <p className="text-sm font-medium">{t('profile.trainerMode')}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t('profile.trainerModeHint')}</p>
-          </div>
-          <Switch checked={isTrainer} onCheckedChange={toggleTrainer} aria-label={t('profile.trainerMode')} />
-        </label>
-      ) : (
+        <div className="flex flex-col gap-2">
+          <TrainerApprovedHint userId={user?.id} isTrainer={isTrainer} />
+          <label className="flex items-start gap-3 rounded-2xl border bg-card p-4">
+            <div className="flex-1">
+              <p className="text-sm font-medium">{t('profile.trainerMode')}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t('profile.trainerModeHint')}</p>
+            </div>
+            <Switch checked={isTrainer} onCheckedChange={toggleTrainer} aria-label={t('profile.trainerMode')} />
+          </label>
+        </div>
+      ) : isDemo ? (
         <div className="flex items-start gap-3 rounded-2xl border bg-card p-4">
           <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           <div className="flex-1">
@@ -90,6 +97,8 @@ export function ProfilePage() {
             <p className="mt-0.5 text-xs text-muted-foreground">{t('profile.trainerLocked')}</p>
           </div>
         </div>
+      ) : (
+        <TrainerRequestCard userId={user?.id} />
       )}
 
       <section className="flex flex-col gap-2">
@@ -129,6 +138,7 @@ export function ProfilePage() {
             <p className="text-sm font-medium">{t('admin.overview.title')}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">{t('admin.overview.profileHint')}</p>
           </div>
+          {badges.data?.trainerRequests ? <CountBadge count={badges.data.trainerRequests} /> : null}
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </Link>
       ) : null}
