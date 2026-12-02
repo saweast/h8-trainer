@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { MUSCLE_GROUPS, exerciseName, namesMatch } from '@/data/exercises'
 import { useExerciseMap, useExercises } from '@/features/exercises/api'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, LANGUAGES } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useClientNotes, useDeleteClientNote, useSaveClientNote, type ClientNote, type NoteDraft, type NoteKind } from './api'
 
@@ -149,7 +149,7 @@ function NoteForm({ athleteId, note, onDone }: { athleteId: string; note: Client
   const matches = useMemo(() => {
     if (!deferredQuery.trim()) return []
     return (exercises ?? [])
-      .filter((e) => namesMatch([exerciseName(e, 'uk'), exerciseName(e, 'en')], deferredQuery))
+      .filter((e) => namesMatch(LANGUAGES.map((l) => exerciseName(e, l)), deferredQuery))
       .sort((a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang))
       .slice(0, 6)
   }, [exercises, deferredQuery, lang])

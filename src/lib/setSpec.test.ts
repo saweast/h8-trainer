@@ -111,6 +111,7 @@ describe('formatSetSpec', () => {
     expect(formatSetSpec(parseSetSpec('20x10,50x5,80x8x3').sets)).toBe('20x10, 50x5, 80x8x3')
     expect(formatSetSpec(parseSetSpec('82,5x8x2').sets, { locale: 'uk' })).toBe('82,5x8x2')
     expect(formatSetSpec(parseSetSpec('82,5x8x2').sets, { locale: 'en' })).toBe('82.5x8x2')
+    expect(formatSetSpec(parseSetSpec('82,5x8x2').sets, { locale: 'ru' })).toBe('82,5x8x2')
   })
 
   it('adds markers only when the guess would be wrong', () => {

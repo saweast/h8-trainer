@@ -6,11 +6,13 @@ describe('format', () => {
     expect(formatKg(62.5, 'uk')).toBe('62,5')
     expect(formatKg(62.5, 'en')).toBe('62.5')
     expect(formatKg(1.25, 'en')).toBe('1.25')
+    expect(formatKg(62.5, 'ru')).toBe('62,5')
   })
 
   it('groups volume thousands', () => {
     expect(formatVolume(8450.4, 'en')).toBe('8,450')
     expect(formatVolume(8450.4, 'uk').replace(/\s/g, ' ')).toBe('8 450')
+    expect(formatVolume(8450.4, 'ru').replace(/\s/g, ' ')).toBe('8 450')
   })
 
   it('parses comma and dot decimals', () => {

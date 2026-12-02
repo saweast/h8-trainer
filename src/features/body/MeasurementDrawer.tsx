@@ -29,7 +29,7 @@ export function MeasurementDrawer({ athleteId, entry, onClose }: MeasurementDraw
 }
 
 const text = (value: number | null, lang: string) =>
-  value === null ? '' : lang === 'uk' ? String(value).replace('.', ',') : String(value)
+  value === null ? '' : lang === 'en' ? String(value) : String(value).replace('.', ',')
 
 function MeasurementForm({ athleteId, entry, onClose }: { athleteId: string | undefined; entry: BodyEntry | null; onClose: () => void }) {
   const { t } = useTranslation()

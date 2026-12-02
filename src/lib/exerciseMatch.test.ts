@@ -66,11 +66,11 @@ describe('slugify', () => {
 })
 
 describe('catalog entries', () => {
-  const entry: CatalogExercise = { slug: 'hammer_press', muscle: 'chest', equipment: 'machine', uk: "Жим «Хаммер» п'ятий", en: 'Hammer press' }
+  const entry: CatalogExercise = { slug: 'hammer_press', muscle: 'chest', equipment: 'machine', uk: "Жим «Хаммер» п'ятий", en: 'Hammer press', ru: 'Жим «Хаммер»' }
 
   it('writes a line in the catalog file format', () => {
     expect(catalogJsonLine(entry)).toBe(
-      '  { "slug": "hammer_press", "muscle": "chest", "equipment": "machine", "uk": "Жим «Хаммер» п\'ятий", "en": "Hammer press" },',
+      '  { "slug": "hammer_press", "muscle": "chest", "equipment": "machine", "uk": "Жим «Хаммер» п\'ятий", "en": "Hammer press", "ru": "Жим «Хаммер»" },',
     )
     expect(JSON.parse(catalogJsonLine(entry).trim().replace(/,$/, ''))).toEqual(entry)
   })

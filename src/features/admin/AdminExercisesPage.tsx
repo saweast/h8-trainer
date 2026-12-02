@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { Skeleton } from '@/components/ui/skeleton'
 import { exerciseName } from '@/data/exercises'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, intlLocale } from '@/i18n'
 import { setsByMuscle } from '@/lib/adminAnalytics'
 import type { AdminPeriod } from '@/lib/adminSeries'
 import { useAdminExerciseStats, type AdminExerciseStat } from './api'
@@ -32,7 +32,7 @@ export function AdminExercisesPage() {
   )
   const muscles = useMemo(() => setsByMuscle(used), [used])
   const totalSets = muscles.reduce((sum, m) => sum + m.sets, 0)
-  const pct = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'uk-UA', { style: 'percent', maximumFractionDigits: 0 })
+  const pct = new Intl.NumberFormat(intlLocale(lang), { style: 'percent', maximumFractionDigits: 0 })
 
   return (
     <div className="flex flex-col gap-3">

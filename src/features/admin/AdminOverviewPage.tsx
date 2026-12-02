@@ -28,7 +28,7 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNow } from '@/features/workout/useNow'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, intlLocale } from '@/i18n'
 import { ADMIN_PERIODS, bucketSizeFor, parseDay, periodDelta, type AdminPeriod } from '@/lib/adminSeries'
 import { downloadCsv } from '@/lib/csv'
 import { dateLocale } from '@/lib/dates'
@@ -126,7 +126,7 @@ export function AdminOverviewPage() {
   const live = useAdminLiveWorkouts()
   const badges = useAdminBadges()
   const now = useNow(30_000)
-  const num = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'uk-UA')
+  const num = new Intl.NumberFormat(intlLocale(lang))
   const day = (d: string) => format(parseDay(d), 'd MMM', { locale: dateLocale(lang) })
 
   const o = overview.data

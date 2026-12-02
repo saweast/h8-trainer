@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, intlLocale } from '@/i18n'
 import { displayAmount, goalFor, levelOf, type Achievement } from '@/lib/achievements'
 
 /** Localised texts of an achievement: name, how to earn a threshold, level names. */
 export function useAchievementText() {
   const { t, i18n } = useTranslation()
   const lang = currentLanguage()
-  const number = new Intl.NumberFormat(lang === 'uk' ? 'uk-UA' : 'en-US', { maximumFractionDigits: 1 })
+  const number = new Intl.NumberFormat(intlLocale(lang), { maximumFractionDigits: 1 })
 
   const amount = (a: Achievement, raw: number) => {
     const shown = displayAmount(a.id, raw)

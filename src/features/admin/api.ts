@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Equipment, MuscleGroup } from '@/data/exercises'
+import { isLanguage, type Language } from '@/i18n'
 import type { DeletionPreview } from '@/features/account/api'
 import type { WorkoutSummary } from '@/features/workout/api'
 import type { CohortCell } from '@/lib/adminAnalytics'
@@ -933,7 +934,7 @@ export interface AdminAnnouncement {
   audienceUsers: string[]
   audienceTrainer: string | null
   audienceTrainerName: string | null
-  lang: 'uk' | 'en' | null
+  lang: Language | null
   startsAt: string
   endsAt: string | null
   createdByName: string | null
@@ -962,7 +963,7 @@ export function useAdminAnnouncements() {
         audienceUsers: a.audience_users ?? [],
         audienceTrainer: a.audience_trainer ?? null,
         audienceTrainerName: a.audience_trainer_name ?? null,
-        lang: (a.lang as 'uk' | 'en' | null) ?? null,
+        lang: isLanguage(a.lang) ? a.lang : null,
         startsAt: a.starts_at,
         endsAt: a.ends_at ?? null,
         createdByName: a.created_by_name ?? null,
@@ -984,7 +985,7 @@ export interface AnnouncementDraft {
   audience: AnnouncementAudience
   audienceUsers: string[]
   audienceTrainer: string | null
-  lang: 'uk' | 'en' | null
+  lang: Language | null
   startsAt: string | null
   endsAt: string | null
 }
@@ -1029,7 +1030,7 @@ export function useAnnouncementAudience(
   audience: AnnouncementAudience,
   users: string[],
   trainer: string | null,
-  lang: 'uk' | 'en' | null,
+  lang: Language | null,
 ) {
   return useQuery({
     queryKey: ['admin', 'announcement-audience', audience, users, trainer, lang],

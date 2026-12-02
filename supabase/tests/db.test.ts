@@ -3071,6 +3071,21 @@ describe('announcements', () => {
     await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [trainerU.userId, client.athleteId])
   })
 
+  it('targets Russian-language users, who set the locale themselves', async () => {
+    const russian = await createUser('AnnRussian')
+    await asUser(russian.userId, (tx) => tx.query(`update public.profiles set locale = 'ru' where id = $1`, [russian.userId]))
+    await expect(
+      asUser(russian.userId, (tx) => tx.query(`update public.profiles set locale = 'pl' where id = $1`, [russian.userId])),
+    ).rejects.toThrow(/profiles_locale_check/)
+
+    const forRussian = await save({ title: 'Только по-русски', lang: 'ru' })
+    expect((await mine(russian.userId)).map((a) => a.id)).toContain(forRussian)
+    expect((await mine(english.userId)).map((a) => a.id)).not.toContain(forRussian)
+    expect((await mine(plain.userId)).map((a) => a.id)).not.toContain(forRussian)
+    expect(await audience(['all', [], null, 'ru'])).toBe(1)
+    await expect(save({ title: 'Polski', lang: 'pl' })).rejects.toThrow(/announcements_lang_check/)
+  })
+
   it('keeps announcements behind the functions', async () => {
     for (const sql of [
       `select * from public.admin_announcements()`,
