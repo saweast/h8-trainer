@@ -647,6 +647,8 @@
       },
       "weightsHint": "No weights are set: start your first workout with a comfortable weight, and after that the app fills in last time's.",
       "add": "Add to my templates",
+      "startDay": "Start: {{day}}",
+      "addOnly": "Just add to my templates",
       "added": "Added: {{name}}",
       "addError": "Couldn't add the program. Try again."
     }
