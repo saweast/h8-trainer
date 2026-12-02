@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { exampleToSaveInputs, type ExampleProgram } from '@/data/template-examples'
 import { useAuth } from '@/features/auth/authContext'
 import { activeWorkoutKey } from '@/features/workout/api'
+import type { Language } from '@/i18n'
 import { fromSpecSets, toSpecSets } from '@/lib/setSpec'
 import { supabase } from '@/lib/supabase'
 import type { TemplateItemInput } from '@/lib/templateFromWorkout'
@@ -116,6 +118,21 @@ export interface SaveTemplateInput {
   items: TemplateItem[]
 }
 
+/** Template items in the shape the save_template RPC takes. */
+function rpcItems(items: TemplateItem[]) {
+  return items.map((i) => ({
+    exercise_id: i.exerciseId,
+    target_sets: i.targetSets,
+    target_reps_min: i.targetRepsMin,
+    target_reps_max: i.targetRepsMax,
+    target_weight_kg: i.targetWeightKg,
+    rest_s: i.restS,
+    notes: i.notes,
+    sets: i.sets?.length ? fromSpecSets(i.sets) : null,
+    superset: i.superset ?? null,
+  }))
+}
+
 export function useSaveTemplate() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -124,17 +141,7 @@ export function useSaveTemplate() {
         p_id: input.id as string,
         p_name: input.name,
         p_notes: input.notes ?? '',
-        p_items: input.items.map((i) => ({
-          exercise_id: i.exerciseId,
-          target_sets: i.targetSets,
-          target_reps_min: i.targetRepsMin,
-          target_reps_max: i.targetRepsMax,
-          target_weight_kg: i.targetWeightKg,
-          rest_s: i.restS,
-          notes: i.notes,
-          sets: i.sets?.length ? fromSpecSets(i.sets) : null,
-          superset: i.superset ?? null,
-        })),
+        p_items: rpcItems(input.items),
       })
       if (error) throw error
       return data as string
@@ -239,6 +246,54 @@ export function useNextProgramDay(athleteId: string | undefined, programs: Progr
       if (nextError) throw nextError
       const day = program.days.find((d) => d.templateId === templateId) ?? program.days[0]
       return { program, day }
+    },
+  })
+}
+
+// Examples ----------------------------------------------------------------------------------
+
+/**
+ * Copies a ready-made program (src/data/template-examples.ts) to the caller: one template per
+ * day, then the program cycling through them. Returns the new program's id. If any step fails,
+ * the templates already created are removed again so no half-copied program is left behind.
+ */
+export function useAddExample() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ program, lang }: { program: ExampleProgram; lang: Language }) => {
+      const slugs = [...new Set(program.days.flatMap((d) => d.items.map((i) => i.slug)))]
+      const { data: rows, error } = await supabase!.from('exercises').select('id, slug').in('slug', slugs)
+      if (error) throw error
+      const idBySlug = new Map(rows.flatMap((r) => (r.slug ? [[r.slug, r.id] as const] : [])))
+      const { programName, templates } = exampleToSaveInputs(program, lang, idBySlug)
+
+      const created: string[] = []
+      try {
+        for (const input of templates) {
+          const { data, error: saveError } = await supabase!.rpc('save_template', {
+            p_id: null as unknown as string,
+            p_name: input.name,
+            p_notes: input.notes ?? '',
+            p_items: rpcItems(input.items),
+          })
+          if (saveError) throw saveError
+          created.push(data as string)
+        }
+        const { data: programId, error: programError } = await supabase!.rpc('save_program', {
+          p_id: null as unknown as string,
+          p_name: programName,
+          p_template_ids: created,
+        })
+        if (programError) throw programError
+        return programId as string
+      } catch (e) {
+        if (created.length) await supabase!.from('templates').delete().in('id', created)
+        throw e
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: templatesKey })
+      void queryClient.invalidateQueries({ queryKey: programsKey })
     },
   })
 }
