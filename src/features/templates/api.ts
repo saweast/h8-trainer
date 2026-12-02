@@ -254,7 +254,8 @@ export function useNextProgramDay(athleteId: string | undefined, programs: Progr
 
 /**
  * Copies a ready-made program (src/data/template-examples.ts) to the caller: one template per
- * day, then the program cycling through them. Returns the new program's id. If any step fails,
+ * day, then the program cycling through them. Returns the new program's id and its templates'
+ * ids in day order. If any step fails,
  * the templates already created are removed again so no half-copied program is left behind.
  */
 export function useAddExample() {
@@ -285,7 +286,7 @@ export function useAddExample() {
           p_template_ids: created,
         })
         if (programError) throw programError
-        return programId as string
+        return { programId: programId as string, templateIds: created }
       } catch (e) {
         if (created.length) await supabase!.from('templates').delete().in('id', created)
         throw e

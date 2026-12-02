@@ -1,4 +1,4 @@
-import { ChevronRight, Dumbbell, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Dumbbell, Play, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -9,12 +9,11 @@ import { exerciseName } from '@/data/exercises'
 import { TEMPLATE_EXAMPLES, type ExampleItem, type ExampleProgram } from '@/data/template-examples'
 import { currentLanguage } from '@/i18n'
 import { isSupabaseConfigured } from '@/lib/supabase'
-import { useAddExample } from './api'
+import { useAddExample, useStartFromTemplate } from './api'
 
 /** On the templates page: ready-made programs to copy and adjust. */
 export function ExamplesSection() {
   const { t } = useTranslation()
-  const lang = currentLanguage()
   const [open, setOpen] = useState<ExampleProgram | null>(null)
 
   return (
@@ -23,65 +22,102 @@ export function ExamplesSection() {
         <h2 className="text-[15px] font-medium">{t('templates.examples.title')}</h2>
         <p className="text-xs text-muted-foreground">{t('templates.examples.hint')}</p>
       </div>
-      <ul className="divide-y rounded-2xl border bg-card">
-        {TEMPLATE_EXAMPLES.map((p) => (
-          <li key={p.key}>
-            <button
-              type="button"
-              onClick={() => setOpen(p)}
-              className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary/50"
-            >
-              <Dumbbell className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{p.name[lang]}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {t(`templates.examples.level.${p.level}`)} · {t('programs.daysCount', { count: p.days.length })}
-                </p>
-              </div>
-              <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <ExampleDrawer program={open} onClose={() => setOpen(null)} />
+      <ExampleList onPick={setOpen} />
+      <Drawer open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <DrawerContent className="mx-auto max-h-[92dvh] max-w-md">{open ? <ExampleDetails program={open} /> : null}</DrawerContent>
+      </Drawer>
     </section>
   )
 }
 
-function ExampleDrawer({ program, onClose }: { program: ExampleProgram | null; onClose: () => void }) {
+/** The ready-made programs as a tappable list. */
+export function ExampleList({ onPick }: { onPick: (program: ExampleProgram) => void }) {
+  const { t } = useTranslation()
+  const lang = currentLanguage()
   return (
-    <Drawer open={program !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent className="mx-auto max-h-[92dvh] max-w-md">{program ? <ExampleDetails program={program} /> : null}</DrawerContent>
-    </Drawer>
+    <ul className="divide-y rounded-2xl border bg-card">
+      {TEMPLATE_EXAMPLES.map((p) => (
+        <li key={p.key}>
+          <button
+            type="button"
+            onClick={() => onPick(p)}
+            className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary/50"
+          >
+            <Dumbbell className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{p.name[lang]}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {t(`templates.examples.level.${p.level}`)} · {t('programs.daysCount', { count: p.days.length })}
+              </p>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function ExampleDetails({ program }: { program: ExampleProgram }) {
+interface ExampleDetailsProps {
+  program: ExampleProgram
+  /**
+   * Set on the start sheet: the main action copies the program and starts its first day right
+   * away; a second one only copies it and goes back.
+   */
+  start?: { athleteId: string | undefined; onStarted: (workoutId: string) => void; onBack: () => void }
+}
+
+/** A program's days and exercises, with the action that copies it to the user. */
+export function ExampleDetails({ program, start }: ExampleDetailsProps) {
   const { t } = useTranslation()
   const lang = currentLanguage()
   const navigate = useNavigate()
   const add = useAddExample()
+  const startTemplate = useStartFromTemplate(start?.athleteId)
+  const busy = add.isPending || startTemplate.isPending
 
-  const onAdd = () => {
+  const copy = (then: (added: { programId: string; templateIds: string[] }) => void) => {
     if (!isSupabaseConfigured) {
       toast(t('common.needsDatabase'))
       return
     }
+    if (busy) return
     add.mutate(
       { program, lang },
       {
-        onSuccess: (programId) => {
+        onSuccess: (added) => {
           toast.success(t('templates.examples.added', { name: program.name[lang] }))
-          navigate(`/programs/${programId}`)
+          then(added)
         },
         onError: () => toast.error(t('templates.examples.addError')),
       },
     )
   }
 
+  const addAndOpen = () => copy(({ programId }) => navigate(`/programs/${programId}`))
+
+  const addAndStart = () => {
+    if (!start?.athleteId) return
+    const { onStarted } = start
+    copy(({ programId, templateIds }) =>
+      startTemplate.mutate(
+        { templateId: templateIds[0], programId },
+        { onSuccess: onStarted, onError: () => toast.error(t('templates.startError')) },
+      ),
+    )
+  }
+
+  const addOnly = () => copy(() => start?.onBack())
+
   return (
     <>
       <DrawerHeader className="group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
+        {start ? (
+          <Button variant="ghost" size="touch" className="-ml-3 self-start" onClick={start.onBack}>
+            <ChevronLeft aria-hidden />
+            {t('common.back')}
+          </Button>
+        ) : null}
         <DrawerTitle className="font-heading text-lg">{program.name[lang]}</DrawerTitle>
         <DrawerDescription>{program.description[lang]}</DrawerDescription>
       </DrawerHeader>
@@ -110,11 +146,24 @@ function ExampleDetails({ program }: { program: ExampleProgram }) {
         ))}
         <p className="text-xs text-muted-foreground">{t('templates.examples.weightsHint')}</p>
       </div>
-      <div className="px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <Button size="xl" className="w-full" onClick={onAdd} disabled={add.isPending}>
-          <Plus aria-hidden />
-          {t('templates.examples.add')}
-        </Button>
+      <div className="flex flex-col gap-2 px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        {start ? (
+          <>
+            <Button size="xl" className="w-full" onClick={addAndStart} disabled={busy}>
+              <Play aria-hidden />
+              {t('templates.examples.startDay', { day: program.days[0].name[lang] })}
+            </Button>
+            <Button variant="ghost" size="touch" className="w-full" onClick={addOnly} disabled={busy}>
+              <Plus aria-hidden />
+              {t('templates.examples.addOnly')}
+            </Button>
+          </>
+        ) : (
+          <Button size="xl" className="w-full" onClick={addAndOpen} disabled={busy}>
+            <Plus aria-hidden />
+            {t('templates.examples.add')}
+          </Button>
+        )}
       </div>
     </>
   )
