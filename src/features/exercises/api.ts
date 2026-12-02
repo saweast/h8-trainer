@@ -181,12 +181,26 @@ export function useFavoriteExercises() {
   })
 }
 
-/** Stars or unstars an exercise; the list reorders at once and rolls back on failure. */
+const toggleFavoriteKey = ['toggle-favorite'] as const
+
+/**
+ * Stars or unstars an exercise. The list reorders at once; when the last of several quick taps is
+ * done, the stars are reloaded, since the instant version can be partial (tapped before the list
+ * loaded) or miss a tap that failed while others went through.
+ */
 export function useToggleFavorite() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const key = favoritesKey(user?.id)
+  const setStar = (exerciseId: string, favorite: boolean) =>
+    queryClient.setQueryData<Set<string>>(key, (old) => {
+      const next = new Set(old)
+      if (favorite) next.add(exerciseId)
+      else next.delete(exerciseId)
+      return next
+    })
   return useMutation({
+    mutationKey: toggleFavoriteKey,
     mutationFn: async ({ exerciseId, favorite }: { exerciseId: string; favorite: boolean }) => {
       const { error } = favorite
         ? await supabase!.from('favorite_exercises').upsert({ user_id: user!.id, exercise_id: exerciseId }, { ignoreDuplicates: true })
@@ -194,18 +208,17 @@ export function useToggleFavorite() {
       if (error) throw error
     },
     onMutate: async ({ exerciseId, favorite }) => {
+      // a load in flight would overwrite the instant star with the old list
       await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<Set<string>>(key)
-      queryClient.setQueryData<Set<string>>(key, (old) => {
-        const next = new Set(old)
-        if (favorite) next.add(exerciseId)
-        else next.delete(exerciseId)
-        return next
-      })
-      return { previous }
+      setStar(exerciseId, favorite)
     },
-    onError: (_error, _vars, context) => {
-      queryClient.setQueryData(key, context?.previous)
+    // only this exercise goes back: other taps may have been saved meanwhile
+    onError: (_error, { exerciseId, favorite }) => setStar(exerciseId, !favorite),
+    onSettled: () => {
+      // this mutation still counts here; reloading while another tap is in flight would undo it
+      if (queryClient.isMutating({ mutationKey: toggleFavoriteKey }) === 1) {
+        return queryClient.invalidateQueries({ queryKey: key })
+      }
     },
   })
 }
