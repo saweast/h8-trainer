@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
 import { PlansSection } from '@/features/plans/PlansSection'
 import { useIsMine, usePrograms, useTemplates, useTemplateUsage } from '@/features/templates/api'
+import { ExamplesSection } from '@/features/templates/ExamplesSection'
 import { useAssignments } from '@/features/trainer/api'
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
@@ -55,7 +56,7 @@ export function TemplatesPage() {
 
   if (!templates?.length) {
     return (
-      <div>
+      <div className="flex flex-col gap-5">
         <PageHeader title={t('templates.title')} />
         <PlansSection />
         <EmptyState icon={ClipboardList} title={t('templates.emptyTitle')} body={t('templates.emptyBody')}>
@@ -64,6 +65,7 @@ export function TemplatesPage() {
             {t('templates.create')}
           </Button>
         </EmptyState>
+        <ExamplesSection />
       </div>
     )
   }
@@ -143,6 +145,8 @@ export function TemplatesPage() {
           <p className="rounded-2xl border border-dashed px-4 py-4 text-sm text-muted-foreground">{t('programs.noDays')}</p>
         )}
       </section>
+
+      <ExamplesSection />
     </div>
   )
 }

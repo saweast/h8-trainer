@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { PGlite, type Transaction } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { buildSeedSql, readCatalog } from '../../scripts/gen-exercise-seed.mjs'
+import { TEMPLATE_EXAMPLES, exampleToSaveInputs } from '../../src/data/template-examples'
 
 const here = import.meta.dirname
 const migrationsDir = join(here, '..', 'migrations')
@@ -3769,5 +3770,46 @@ describe('favorite exercises', () => {
     expect(await starred(me)).toEqual([myExercise])
     await asUser(me.userId, (tx) => tx.query(`delete from public.exercises where id = $1`, [myExercise]))
     expect(await starred(me)).toEqual([])
+  })
+})
+
+describe('template examples', () => {
+  it('every ready-made program saves and starts for a regular user', async () => {
+    const me = await createUser('Iryna')
+    const idBySlug = new Map(
+      (await rows<{ slug: string; id: string }>(db, `select slug, id from public.exercises where slug is not null`)).map((r) => [r.slug, r.id]),
+    )
+    for (const program of TEMPLATE_EXAMPLES) {
+      for (const lang of ['uk', 'en'] as const) {
+        const { programName, templates } = exampleToSaveInputs(program, lang, idBySlug)
+        await asUser(me.userId, async (tx) => {
+          const ids: string[] = []
+          for (const tpl of templates) {
+            const items = tpl.items.map((i) => ({
+              exercise_id: i.exerciseId,
+              target_sets: i.targetSets,
+              target_reps_min: i.targetRepsMin,
+              target_reps_max: i.targetRepsMax,
+              rest_s: i.restS,
+              notes: i.notes,
+              superset: i.superset,
+            }))
+            const [r] = await rows<{ id: string }>(tx, `select public.save_template(null, $1, $2, $3::jsonb) as id`, [
+              tpl.name,
+              tpl.notes,
+              JSON.stringify(items),
+            ])
+            ids.push(r.id)
+          }
+          const [p] = await rows<{ id: string }>(tx, `select public.save_program(null, $1, $2::uuid[]) as id`, [programName, ids])
+          const days = await rows(tx, `select template_id from public.program_templates where program_id = $1 order by position`, [p.id])
+          expect(days.map((d) => d.template_id)).toEqual(ids)
+          const [w] = await rows<{ id: string }>(tx, `select public.start_workout_from_template($1, $2, $3) as id`, [me.athleteId, ids[0], p.id])
+          const [{ n }] = await rows<{ n: number }>(tx, `select count(*)::int as n from public.workout_exercises where workout_id = $1`, [w.id])
+          expect(n).toBe(program.days[0].items.length)
+          await tx.query(`delete from public.workouts where id = $1`, [w.id])
+        })
+      }
+    }
   })
 })

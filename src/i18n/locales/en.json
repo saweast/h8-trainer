@@ -637,7 +637,19 @@
     "updateHint": "This workout differed from the template.",
     "updated": "Template updated",
     "unsaved": "Changes aren't saved. Leave anyway?",
-    "restShort": "{{s}} s"
+    "restShort": "{{s}} s",
+    "examples": {
+      "title": "Ready-made programs",
+      "hint": "Add one and adjust it: the templates and program become yours.",
+      "level": {
+        "beginner": "Beginner",
+        "intermediate": "Intermediate"
+      },
+      "weightsHint": "No weights are set: start your first workout with a comfortable weight, and after that the app fills in last time's.",
+      "add": "Add to my templates",
+      "added": "Added: {{name}}",
+      "addError": "Couldn't add the program. Try again."
+    }
   },
   "comingSoon": {
     "title": "Coming soon",
