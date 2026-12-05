@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useOnline } from '@/lib/useOnline'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -112,6 +113,7 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
   const [finishOpen, setFinishOpen] = useState(false)
   const celebrated = useRef(new Set<string>())
   const saving = useIsMutating({ predicate: (m) => workoutIds.some((id) => m.options.scope?.id === `workout:${id}`) }) > 0
+  const online = useOnline()
   const lang = currentLanguage()
 
   useWakeLock(true)
@@ -307,7 +309,7 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
           <div className="min-w-0 text-center">
             <ElapsedClock since={startedAt} className="tabular block text-base font-medium" />
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
-              {saving ? t('workout.saving') : open[0]?.workout.title || t('group.title')}
+              {!online ? t(saving ? 'workout.offlineQueued' : 'workout.offline') : saving ? t('workout.saving') : open[0]?.workout.title || t('group.title')}
             </p>
           </div>
           <Button size="touch" variant={doneSets > 0 ? 'default' : 'secondary'} onClick={() => setFinishOpen(true)}>

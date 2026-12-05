@@ -2,6 +2,7 @@ import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Dumbbell, Eye, Layers, Link2, Plus, Unlink, UserStar } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useOnline } from '@/lib/useOnline'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -82,6 +83,7 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
   const lang = currentLanguage()
   const celebrated = useRef(new Set<string>())
   const saving = useIsMutating({ predicate: (m) => m.options.scope?.id === `workout:${workout.id}` }) > 0
+  const online = useOnline()
 
   useWakeLock(true)
   useFlushOnLeave([workout.id])
@@ -186,6 +188,8 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
       )
     // Commit a weight/reps field still being edited before the finish joins the queue.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    // Offline the finish waits in the queue behind the sets; the drawer stays busy until it's sent.
+    if (!online) toast.info(t('workout.finishQueued'))
     actions.finish.mutate(
       { title },
       {
@@ -224,7 +228,7 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
           <div className="min-w-0 text-center">
             <ElapsedClock since={workout.startedAt} className="tabular block text-base font-medium" />
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
-              {saving ? t('workout.saving') : workout.title || t('workout.untitled')}
+              {!online ? t(saving ? 'workout.offlineQueued' : 'workout.offline') : saving ? t('workout.saving') : workout.title || t('workout.untitled')}
             </p>
           </div>
           {liveView ? (
