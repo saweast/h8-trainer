@@ -63,7 +63,7 @@ export function pendingWrites(queryClient: QueryClient, workoutId: string) {
   return queryClient.isMutating({ predicate: (m) => m.options.scope?.id === workoutScope(workoutId) })
 }
 
-const WORKOUT_SELECT = `id, athlete_id, title, started_at, finished_at, notes, template_id, program_id, membership_id, created_by, group_id, last_activity_at,
+const WORKOUT_SELECT = `id, athlete_id, title, started_at, finished_at, notes, template_id, program_id, membership_id, created_by, group_id, last_activity_at, paused_s, resumed_by,
   workout_exercises (id, exercise_id, position, notes, difficulty, athlete_feedback, superset,
     sets (id, workout_exercise_id, position, weight_kg, reps, is_warmup, is_drop, rpe, completed_at))`
 
@@ -95,6 +95,8 @@ export async function fetchWorkout(id: string): Promise<Workout> {
     createdBy: data.created_by,
     groupId: data.group_id,
     lastActivityAt: data.last_activity_at,
+    pausedS: data.paused_s,
+    resumedBy: data.resumed_by,
     exercises: data.workout_exercises
       .map((we) => ({
         id: we.id,
@@ -248,7 +250,8 @@ const writeFns: WriteFns = {
   },
 }
 
-function invalidateAfterFinish(client: QueryClient, athleteId: string) {
+/** Everything a finished workout counts in (also after it is continued: it counts no more). */
+export function invalidateAfterFinish(client: QueryClient, athleteId: string) {
   void client.invalidateQueries({ queryKey: activeWorkoutKey(athleteId) })
   void client.invalidateQueries({ queryKey: recentWorkoutsKey(athleteId) })
   void client.invalidateQueries({ queryKey: ['exercise-records', athleteId] })

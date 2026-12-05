@@ -1,4 +1,4 @@
-import { ArrowLeft, ClipboardList, EllipsisVertical, Layers, RefreshCw, Trash2, Trophy } from 'lucide-react'
+import { ArrowLeft, ClipboardList, EllipsisVertical, Layers, Play, RefreshCw, Trash2, Trophy } from 'lucide-react'
 import { format } from 'date-fns'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,12 +16,14 @@ import {
 import { exerciseName } from '@/data/exercises'
 import { UnlockDrawer } from '@/features/achievements/UnlockDrawer'
 import { useMyAthleteId } from '@/features/athlete/useMyAthlete'
+import { useAuth } from '@/features/auth/authContext'
 import { useExerciseMap } from '@/features/exercises/api'
 import { useIsMine, useSaveTemplate, useTemplate } from '@/features/templates/api'
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
 import { formatVolume } from '@/lib/format'
 import { detectPrs } from '@/lib/records'
+import { canReopen } from '@/lib/resume'
 import { templateItemsFromWorkout, workoutMatchesTemplate } from '@/lib/templateFromWorkout'
 import { toBlocks } from '@/lib/superset'
 import { minutesBetween } from '@/lib/time'
@@ -29,6 +31,8 @@ import { exercisesWithPr, workoutTotals } from '@/lib/workoutStats'
 import { useExerciseRecords, useWorkoutActions, type Workout } from './api'
 import { SupersetLabel } from './ExerciseCard'
 import { ExerciseFeedback } from './ExerciseFeedback'
+import { useNow } from './useNow'
+import { useReopen } from './useReopen'
 import { WorkoutComments } from './WorkoutComments'
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -50,6 +54,11 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const { data: myAthleteId } = useMyAthleteId()
   const isOwnWorkout = myAthleteId !== undefined && myAthleteId === workout.athleteId
+  const { user } = useAuth()
+  const { reopen, isPending: reopening } = useReopen()
+  // Re-checked every minute, so the offer goes away once the 3 hours are over.
+  const now = useNow(60_000, Boolean(workout.finishedAt))
+  const reopenable = canReopen(workout, user?.id, now)
 
   const isMine = useIsMine()
   const { data: template } = useTemplate(workout.templateId ?? undefined)
@@ -95,7 +104,7 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
   }))
   const totals = workoutTotals(stats)
   const prs = records ? exercisesWithPr(stats, records) : new Set<string>()
-  const minutes = workout.finishedAt ? minutesBetween(workout.startedAt, workout.finishedAt) : 0
+  const minutes = workout.finishedAt ? minutesBetween(workout.startedAt, workout.finishedAt, workout.pausedS) : 0
   const date = format(new Date(workout.startedAt), lang === 'en' ? 'EEEE, MMMM d · HH:mm' : 'EEEE, d MMMM · HH:mm', {
     locale: dateLocale(lang),
   })
@@ -142,6 +151,12 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {reopenable ? (
+              <DropdownMenuItem disabled={reopening} onSelect={() => reopen(workout.id)}>
+                <Play />
+                {t('workout.reopen')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
               <Trash2 />
               {t('workout.deleteWorkout')}
@@ -193,6 +208,16 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
           <ClipboardList aria-hidden />
           {t('templates.saveFromWorkout')}
         </Button>
+      ) : null}
+
+      {reopenable ? (
+        <div className="mt-4">
+          <Button variant="secondary" size="touch" className="w-full" disabled={reopening} onClick={() => reopen(workout.id)}>
+            <Play aria-hidden />
+            {workout.groupId ? t('group.reopen') : t('workout.reopen')}
+          </Button>
+          <p className="mt-1.5 px-1 text-xs text-muted-foreground">{t('workout.reopenHint')}</p>
+        </div>
       ) : null}
 
       <Button asChild size="xl" className="mt-3 w-full">

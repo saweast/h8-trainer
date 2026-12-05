@@ -749,7 +749,16 @@
     "liveViewClient": "Your client is recording this workout. You see it live — it can’t be edited or finished from here.",
     "liveViewTrainer": "Your trainer is running this workout. You see it live and can leave feedback on exercises.",
     "liveEmptyBody": "Exercises show up here as soon as they’re added.",
-    "watch": "Watch live"
+    "watch": "Watch live",
+    "reopen": "Continue workout",
+    "reopenAction": "Continue",
+    "reopenHint": "Available for 3 hours after finishing. The break doesn't count towards the duration.",
+    "reopened": "The workout is on again",
+    "reopenBusy": "Another workout is already in progress — finish it first.",
+    "reopenTooLate": "It's been over 3 hours since the finish — it can't be continued anymore.",
+    "reopenForbidden": "A split session is continued by the trainer who ran it.",
+    "reopenOffline": "You need a connection to continue a workout.",
+    "reopenError": "Couldn't continue the workout. Try again."
   },
   "picker": {
     "title": "Add exercise",
@@ -1178,7 +1187,9 @@
     "resume": "Resume split session",
     "finishedTitle": "Split session finished",
     "summaryHint": "Each client sees their own workout in their history.",
-    "toClients": "To clients"
+    "toClients": "To clients",
+    "reopen": "Continue split session",
+    "reopenHint": "Opens again for every client who was saved. Available for 3 hours after finishing."
   },
   "superset": {
     "title": "Superset",

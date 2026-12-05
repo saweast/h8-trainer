@@ -23,6 +23,8 @@ export interface GroupMember {
 export interface ActiveGroup {
   groupId: string
   startedAt: string
+  /** The break, if the session was finished and continued. */
+  pausedS: number
   title: string
   names: string[]
 }
@@ -76,7 +78,7 @@ export function useActiveGroups(enabled = true) {
     queryFn: async (): Promise<ActiveGroup[]> => {
       const { data, error } = await supabase!
         .from('workouts')
-        .select('group_id, started_at, title, last_activity_at, athletes (display_name)')
+        .select('group_id, started_at, paused_s, title, last_activity_at, athletes (display_name)')
         .eq('created_by', user!.id)
         .not('group_id', 'is', null)
         .is('finished_at', null)
@@ -86,7 +88,7 @@ export function useActiveGroups(enabled = true) {
       for (const r of data) {
         // Abandoned ones are closed by the server on the next sweep; don't offer them.
         if (Date.now() - new Date(r.last_activity_at).getTime() > 30 * 60_000) continue
-        const g = groups.get(r.group_id!) ?? { groupId: r.group_id!, startedAt: r.started_at, title: r.title, names: [] }
+        const g = groups.get(r.group_id!) ?? { groupId: r.group_id!, startedAt: r.started_at, pausedS: r.paused_s, title: r.title, names: [] }
         g.names.push(r.athletes?.display_name ?? '')
         groups.set(r.group_id!, g)
       }

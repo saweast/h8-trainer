@@ -24,6 +24,7 @@ import { useAthlete } from '@/features/trainer/api'
 import { currentLanguage } from '@/i18n'
 import { DROP_CHANGE_S } from '@/lib/dropSets'
 import type { ExerciseRecords } from '@/lib/records'
+import { recorderOf } from '@/lib/resume'
 import {
   afterSetDone,
   byId,
@@ -54,6 +55,7 @@ import { RestTimerBar } from './RestTimerBar'
 import { SupersetCard } from './SupersetCard'
 import { useRestTimer } from './useRestTimer'
 import { useFlushOnLeave } from './useFlushOnLeave'
+import { useReopen } from './useReopen'
 import { useWakeLock } from './useWakeLock'
 
 type Actions = ReturnType<typeof useWorkoutActions>
@@ -75,9 +77,11 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
   const forSomeoneElse = myAthleteId !== undefined && workout.athleteId !== myAthleteId
   const { data: client } = useAthlete(forSomeoneElse ? workout.athleteId : undefined)
   const { user } = useAuth()
-  // Someone else started this session (the trainer, for the client — or the other way round):
-  // they record and finish it; here it is a live view, with exercise feedback still allowed.
-  const liveView = Boolean(user && workout.createdBy && workout.createdBy !== user.id)
+  // Someone else started (or continued) this session (the trainer, for the client — or the other
+  // way round): they record and finish it; here it is a live view, with exercise feedback allowed.
+  const recorder = recorderOf(workout)
+  const liveView = Boolean(user && recorder && recorder !== user.id)
+  const { reopen } = useReopen()
   const [picker, setPicker] = useState<'one' | 'superset' | null>(null)
   const [finishOpen, setFinishOpen] = useState(false)
   const lang = currentLanguage()
@@ -174,6 +178,9 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
   // a drop chain is one set
   const doneSets = allSets.filter((s) => s.completedAt && !s.isWarmup && !s.isDrop).length
   const pendingSets = allSets.filter((s) => !s.completedAt).length
+  // Continued after a finish: discarding would delete what was saved before, so it's only offered
+  // when nothing is left to save.
+  const canDiscard = !workout.resumedBy || !allSets.some((s) => s.completedAt)
 
   const finish = () => {
     const title =
@@ -197,8 +204,13 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
           rest.stop()
           setFinishOpen(false)
           window.scrollTo({ top: 0 })
-          if (savedSets < doneHere) toast.warning(t('workout.savedPartly', { saved: savedSets, total: doneHere }))
-          else toast.success(t('workout.saved', { count: savedSets }))
+          // Tapped "Finish" too early: one tap back into the workout.
+          const more = {
+            duration: 8000,
+            action: { label: t('workout.reopenAction'), onClick: () => reopen(workout.id) },
+          }
+          if (savedSets < doneHere) toast.warning(t('workout.savedPartly', { saved: savedSets, total: doneHere }), more)
+          else toast.success(t('workout.saved', { count: savedSets }), more)
         },
         onError: (error) => {
           if ((error as { code?: string }).code === '22023') toast.error(t('workout.nothingSaved'))
@@ -226,7 +238,7 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
             </Link>
           </Button>
           <div className="min-w-0 text-center">
-            <ElapsedClock since={workout.startedAt} className="tabular block text-base font-medium" />
+            <ElapsedClock since={workout.startedAt} pausedS={workout.pausedS} className="tabular block text-base font-medium" />
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
               {!online ? t(saving ? 'workout.offlineQueued' : 'workout.offline') : saving ? t('workout.saving') : workout.title || t('workout.untitled')}
             </p>
@@ -396,6 +408,7 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
         busy={actions.finish.isPending || actions.discard.isPending}
         onFinish={finish}
         onDiscard={discard}
+        canDiscard={canDiscard}
       />
     </div>
   )

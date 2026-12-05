@@ -14,6 +14,8 @@ interface FinishDrawerProps {
   /** Extra lines under the title (a split session lists each client). */
   details?: ReactNode
   discardConfirmText?: string
+  /** False for a continued workout with sets done: discarding would delete what was saved before. */
+  canDiscard?: boolean
 }
 
 export function FinishDrawer({
@@ -26,6 +28,7 @@ export function FinishDrawer({
   onDiscard,
   details,
   discardConfirmText,
+  canDiscard = true,
 }: FinishDrawerProps) {
   const { t } = useTranslation()
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -74,9 +77,11 @@ export function FinishDrawer({
               <Button variant="secondary" size="touch" onClick={() => change(false)}>
                 {t('workout.keepGoing')}
               </Button>
-              <Button variant="ghost" size="touch" className="text-destructive" onClick={() => setConfirmDiscard(true)}>
-                {t('workout.discard')}
-              </Button>
+              {canDiscard ? (
+                <Button variant="ghost" size="touch" className="text-destructive" onClick={() => setConfirmDiscard(true)}>
+                  {t('workout.discard')}
+                </Button>
+              ) : null}
             </>
           )}
         </div>

@@ -11,6 +11,8 @@ import {
   byPosition,
   expectRows,
   fetchWorkout,
+  finishedHere,
+  invalidateAfterFinish,
   localEdits,
   pendingWrites,
   recentWorkoutsKey,
@@ -90,6 +92,10 @@ export interface Workout {
   groupId: string | null
   /** Last change to the workout's exercises or sets (server time); drives auto-finish. */
   lastActivityAt: string
+  /** Seconds it spent finished before being continued: not part of its duration. */
+  pausedS: number
+  /** Who continued it after a finish (and records it since); null = never continued. */
+  resumedBy: string | null
   exercises: WorkoutExercise[]
 }
 
@@ -104,6 +110,7 @@ export interface WorkoutSummary {
   title: string
   startedAt: string
   finishedAt: string | null
+  pausedS: number
   membershipId: string | null
   exerciseCount: number
   setCount: number
@@ -169,7 +176,9 @@ export interface ActiveWorkoutInfo {
   id: string
   title: string
   startedAt: string
+  pausedS: number
   createdBy: string | null
+  resumedBy: string | null
 }
 
 /** The athlete's unfinished workout, if any (resume instead of starting a second one). */
@@ -185,14 +194,23 @@ export function useActiveWorkout(athleteId: string | undefined) {
       if (!queued) await supabase!.rpc('close_stale_workouts', { p_athlete: athleteId! })
       const { data, error } = await supabase!
         .from('workouts')
-        .select('id, title, started_at, created_by')
+        .select('id, title, started_at, paused_s, created_by, resumed_by')
         .eq('athlete_id', athleteId!)
         .is('finished_at', null)
         .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle()
       if (error) throw error
-      return data ? { id: data.id, title: data.title, startedAt: data.started_at, createdBy: data.created_by } : null
+      return data
+        ? {
+            id: data.id,
+            title: data.title,
+            startedAt: data.started_at,
+            pausedS: data.paused_s,
+            createdBy: data.created_by,
+            resumedBy: data.resumed_by,
+          }
+        : null
     },
   })
 }
@@ -204,7 +222,7 @@ export function useRecentWorkouts(athleteId: string | undefined, limit = 5) {
     queryFn: async (): Promise<WorkoutSummary[]> => {
       const { data, error } = await supabase!
         .from('workout_summaries')
-        .select('id, title, started_at, finished_at, membership_id, exercise_count, set_count, volume_kg')
+        .select('id, title, started_at, finished_at, paused_s, membership_id, exercise_count, set_count, volume_kg')
         .eq('athlete_id', athleteId!)
         .not('finished_at', 'is', null)
         .order('started_at', { ascending: false })
@@ -215,6 +233,7 @@ export function useRecentWorkouts(athleteId: string | undefined, limit = 5) {
         title: r.title ?? '',
         startedAt: r.started_at!,
         finishedAt: r.finished_at,
+        pausedS: r.paused_s ?? 0,
         membershipId: r.membership_id,
         exerciseCount: r.exercise_count ?? 0,
         setCount: r.set_count ?? 0,
@@ -297,6 +316,53 @@ export function useStartWorkout(athleteId: string | undefined) {
       return id
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: activeWorkoutKey(athleteId) }),
+  })
+}
+
+// Continuing --------------------------------------------------------------------------------
+
+export interface ReopenedWorkout {
+  workoutId: string
+  athleteId: string
+}
+
+/**
+ * Opens a finished workout again (a split session: every client's). Online only, like starting:
+ * it isn't queued, so the screen never shows a workout as going while the server has it closed.
+ */
+export function useReopenWorkout(callbacks: { onSuccess?: () => void; onError?: (error: Error) => void } = {}) {
+  const queryClient = useQueryClient()
+  // Callbacks on the hook, not on mutate(): they still run when the finish toast's button is
+  // tapped after its screen is gone.
+  return useMutation({
+    networkMode: 'always',
+    onError: callbacks.onError,
+    mutationFn: async (workoutId: string): Promise<ReopenedWorkout[]> => {
+      const { data, error } = await supabase!.rpc('resume_workout', { p_workout: workoutId })
+      if (error) throw error
+      await Promise.all(
+        data.map(async ({ workout_id: id }) => {
+          // A finish from now on, by the other device or automatically, is news again.
+          finishedHere.delete(id)
+          try {
+            const fresh = await fetchWorkout(id)
+            // Replaces the finished copy; a live sync that started before can't bring it back.
+            bumpLocalEdits(id)
+            queryClient.setQueryData(workoutKey(id), fresh)
+          } catch {
+            void queryClient.invalidateQueries({ queryKey: workoutKey(id) })
+          }
+        }),
+      )
+      return data.map((r) => ({ workoutId: r.workout_id, athleteId: r.athlete_id }))
+    },
+    onSuccess: (reopened) => {
+      for (const athleteId of new Set(reopened.map((r) => r.athleteId))) invalidateAfterFinish(queryClient, athleteId)
+      for (const key of ['active-workout-groups', 'training-now', 'trainer-clients', 'memberships']) {
+        void queryClient.invalidateQueries({ queryKey: [key] })
+      }
+      callbacks.onSuccess?.()
+    },
   })
 }
 

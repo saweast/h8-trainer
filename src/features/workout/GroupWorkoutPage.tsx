@@ -6,6 +6,7 @@ import {
   EllipsisVertical,
   Layers,
   Link2,
+  Play,
   Plus,
   SearchX,
   SlidersHorizontal,
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { exerciseName, type MuscleGroup } from '@/data/exercises'
+import { useAuth } from '@/features/auth/authContext'
 import { settingsKey, useExerciseMap, useExerciseSettings, type Exercise, type ExerciseSettings } from '@/features/exercises/api'
 import { ExerciseHintButton } from '@/features/exercises/guide/ExerciseHintButton'
 import { ExerciseThumb } from '@/features/exercises/guide/ExerciseThumb'
@@ -36,6 +38,7 @@ import { currentLanguage } from '@/i18n'
 import { formatVolume } from '@/lib/format'
 import { DROP_CHANGE_S } from '@/lib/dropSets'
 import { findRowExercise, groupRows, nextGroupPosition, type GroupRow } from '@/lib/groupRows'
+import { canReopen, clockStart } from '@/lib/resume'
 import { afterSetDone, joinNeighbour, leaveSuperset, nextSupersetNumber, nextUp, roundCount, toBlocks } from '@/lib/superset'
 import { prefillSets } from '@/lib/templatePrefill'
 import { autoTitle, workoutTotals } from '@/lib/workoutStats'
@@ -57,6 +60,8 @@ import { RestTimerBar } from './RestTimerBar'
 import { SupersetCard } from './SupersetCard'
 import { useRestTimer } from './useRestTimer'
 import { useFlushOnLeave } from './useFlushOnLeave'
+import { useNow } from './useNow'
+import { useReopen } from './useReopen'
 import { useWakeLock } from './useWakeLock'
 
 type Actions = ReturnType<typeof useWorkoutActions>
@@ -115,6 +120,7 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
   const saving = useIsMutating({ predicate: (m) => workoutIds.some((id) => m.options.scope?.id === `workout:${id}`) }) > 0
   const online = useOnline()
   const lang = currentLanguage()
+  const { reopen } = useReopen()
 
   useWakeLock(true)
   useFlushOnLeave(workoutIds)
@@ -126,7 +132,8 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
 
   const open = entries.filter((e) => !e.workout.finishedAt)
   const rows = groupRows(entries.map((e) => e.workout))
-  const startedAt = entries.map((e) => e.workout.startedAt).sort()[0]
+  // The clock runs from the first start, without the break of a session that was continued.
+  const clockSince = entries.map((e) => clockStart(e.workout.startedAt, e.workout.pausedS)).sort()[0]
   const names = members.map((m) => m.name).join(', ')
 
   const addFor = async (entry: Entry, exerciseId: string, position: number, superset: number | null = null) => {
@@ -249,6 +256,8 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
   })
   const doneSets = perClient.reduce((n, c) => n + c.done, 0)
   const pendingSets = perClient.filter((c) => c.doneAny > 0).reduce((n, c) => n + c.pending, 0)
+  // A continued session: discarding would delete what every client had saved before.
+  const canDiscard = !open.some((e) => e.workout.resumedBy) || perClient.every((c) => c.doneAny === 0)
 
   const finishAll = () => {
     const titles: Record<string, string> = {}
@@ -273,8 +282,14 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
           rest.stop()
           setFinishOpen(false)
           window.scrollTo({ top: 0 })
-          const saved = results.filter((r) => r.completedSets > 0).length
-          toast.success(t('group.saved', { saved, total: results.length }))
+          const saved = results.filter((r) => r.completedSets > 0)
+          // Continuing reopens the whole session through any saved workout of it.
+          toast.success(
+            t('group.saved', { saved: saved.length, total: results.length }),
+            saved.length
+              ? { duration: 8000, action: { label: t('workout.reopenAction'), onClick: () => reopen(saved[0].workoutId) } }
+              : undefined,
+          )
         },
         onError: (error) => {
           toast.error((error as { code?: string }).code === '22023' ? t('workout.nothingSaved') : t('workout.saveError'))
@@ -307,7 +322,7 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
             </Link>
           </Button>
           <div className="min-w-0 text-center">
-            <ElapsedClock since={startedAt} className="tabular block text-base font-medium" />
+            <ElapsedClock since={clockSince} className="tabular block text-base font-medium" />
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
               {!online ? t(saving ? 'workout.offlineQueued' : 'workout.offline') : saving ? t('workout.saving') : open[0]?.workout.title || t('group.title')}
             </p>
@@ -431,6 +446,7 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
         busy={finish.isPending || discard.isPending}
         onFinish={finishAll}
         onDiscard={discardAll}
+        canDiscard={canDiscard}
         discardConfirmText={t('group.discardConfirm')}
         details={
           <>
@@ -631,6 +647,12 @@ function GroupSummary({ entries }: { entries: Entry[] }) {
   const { t } = useTranslation()
   const lang = currentLanguage()
   const { map: exercises } = useExerciseMap()
+  const { user } = useAuth()
+  const { reopen, isPending: reopening } = useReopen()
+  const now = useNow(60_000)
+  // Every entry is a workout of this session that I ran; the last to finish decides the window.
+  const latest = entries.reduce((a, b) => ((a.workout.finishedAt ?? '') >= (b.workout.finishedAt ?? '') ? a : b))
+  const reopenable = canReopen(latest.workout, user?.id, now)
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8">
@@ -660,6 +682,15 @@ function GroupSummary({ entries }: { entries: Entry[] }) {
           )
         })}
       </ul>
+      {reopenable ? (
+        <div>
+          <Button variant="secondary" size="touch" className="w-full" disabled={reopening} onClick={() => reopen(latest.workout.id)}>
+            <Play aria-hidden />
+            {t('group.reopen')}
+          </Button>
+          <p className="mt-1.5 px-1 text-xs text-muted-foreground">{t('group.reopenHint')}</p>
+        </div>
+      ) : null}
       <Button asChild size="xl">
         <Link to="/trainer">{t('group.toClients')}</Link>
       </Button>

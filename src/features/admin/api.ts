@@ -144,6 +144,8 @@ export function useAdminAthleteWorkouts(athleteId: string | undefined, enabled =
         title: r.title ?? '',
         startedAt: r.started_at,
         finishedAt: r.finished_at,
+        // admin RPCs don't return the break of a continued workout yet: shown with it
+        pausedS: 0,
         membershipId: r.membership_id,
         exerciseCount: r.exercise_count ?? 0,
         setCount: r.set_count ?? 0,

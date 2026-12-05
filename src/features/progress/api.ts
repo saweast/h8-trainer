@@ -12,7 +12,7 @@ export function useWorkoutsInRange(athleteId: string | undefined, from: Date, to
     queryFn: async (): Promise<WorkoutSummary[]> => {
       const { data, error } = await supabase!
         .from('workout_summaries')
-        .select('id, title, started_at, finished_at, membership_id, exercise_count, set_count, volume_kg')
+        .select('id, title, started_at, finished_at, paused_s, membership_id, exercise_count, set_count, volume_kg')
         .eq('athlete_id', athleteId!)
         .not('finished_at', 'is', null)
         .gte('started_at', from.toISOString())
@@ -24,6 +24,7 @@ export function useWorkoutsInRange(athleteId: string | undefined, from: Date, to
         title: r.title ?? '',
         startedAt: r.started_at!,
         finishedAt: r.finished_at,
+        pausedS: r.paused_s ?? 0,
         membershipId: r.membership_id,
         exerciseCount: r.exercise_count ?? 0,
         setCount: r.set_count ?? 0,

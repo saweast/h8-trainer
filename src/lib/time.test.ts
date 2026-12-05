@@ -18,4 +18,9 @@ describe('time helpers', () => {
     expect(minutesBetween('2026-11-04T10:00:00Z', '2026-11-04T10:58:20Z')).toBe(58)
     expect(minutesBetween('2026-11-04T10:00:00Z', '2026-11-04T10:00:10Z')).toBe(1)
   })
+
+  it('leaves the break of a continued workout out of its duration', () => {
+    expect(minutesBetween('2026-11-04T10:00:00Z', '2026-11-04T12:00:00Z', 40 * 60)).toBe(80)
+    expect(minutesBetween('2026-11-04T10:00:00Z', '2026-11-04T10:30:00Z', 60 * 60)).toBe(1)
+  })
 })

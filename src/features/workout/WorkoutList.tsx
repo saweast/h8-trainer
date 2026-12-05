@@ -29,7 +29,7 @@ export function WorkoutList({
               <p className="tabular text-xs text-muted-foreground">
                 {t('recent.meta', {
                   date: format(new Date(w.startedAt), lang === 'en' ? 'EEE, MMM d' : 'EEEEEE, d MMM', { locale: dateLocale(lang) }),
-                  minutes: w.finishedAt ? minutesBetween(w.startedAt, w.finishedAt) : 0,
+                  minutes: w.finishedAt ? minutesBetween(w.startedAt, w.finishedAt, w.pausedS) : 0,
                   volume: formatVolume(w.volumeKg, lang),
                 })}
               </p>
