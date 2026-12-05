@@ -19,7 +19,7 @@ import { TrainerApprovedHint, TrainerRequestCard } from '@/features/trainerReque
 import { useMode } from '@/features/mode/modeContext'
 import { LeaderboardOptIn } from '@/features/leaderboard/LeaderboardOptIn'
 import { AboutMeCard } from '@/features/profile/AboutMeCard'
-import { currentLanguage, type Language } from '@/i18n'
+import { availableLanguages, currentLanguage, LANGUAGE_LABELS, type Language } from '@/i18n'
 
 type ThemeChoice = 'dark' | 'light' | 'system'
 
@@ -62,10 +62,7 @@ export function ProfilePage() {
           ariaLabel={t('profile.language')}
           value={currentLanguage()}
           onChange={(lng) => void i18n.changeLanguage(lng)}
-          options={[
-            { value: 'uk', label: 'Українська' },
-            { value: 'en', label: 'English' },
-          ]}
+          options={availableLanguages().map((value) => ({ value, label: LANGUAGE_LABELS[value] }))}
         />
       </section>
 

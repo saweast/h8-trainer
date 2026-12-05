@@ -13,10 +13,11 @@ function toLatin(text: string): string {
   return [...text].map((ch) => TRANSLIT[ch] ?? ch).join('')
 }
 
-/** Lower case, no apostrophes, quotes or punctuation, single spaces. */
+/** Lower case, «ё» as «е», no apostrophes, quotes or punctuation, single spaces. */
 export function normalizeName(name: string): string {
   return name
     .toLocaleLowerCase('uk')
+    .replaceAll('ё', 'е')
     .replace(/[’'ʼ`"«»]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
@@ -61,7 +62,7 @@ export interface CatalogMatch {
 const MUSCLE_BONUS = 0.1
 export const MATCH_THRESHOLD = 0.5
 
-/** The catalog exercises a custom one most likely duplicates, best first (by Ukrainian or English name). */
+/** The catalog exercises a custom one most likely duplicates, best first (by any of the catalog names). */
 export function catalogMatches(
   custom: { name: string; muscleGroup: string },
   catalog: CatalogExercise[],
@@ -69,7 +70,7 @@ export function catalogMatches(
 ): CatalogMatch[] {
   return catalog
     .map((exercise) => {
-      const base = Math.max(nameSimilarity(custom.name, exercise.uk), nameSimilarity(custom.name, exercise.en))
+      const base = Math.max(...[exercise.uk, exercise.en, exercise.ru].map((n) => nameSimilarity(custom.name, n)))
       const score = Math.min(1, base + (exercise.muscle === custom.muscleGroup ? MUSCLE_BONUS : -MUSCLE_BONUS))
       return { exercise, score }
     })
@@ -122,6 +123,7 @@ export function catalogJsonLine(entry: CatalogExercise): string {
     ['equipment', entry.equipment],
     ['uk', entry.uk],
     ['en', entry.en],
+    ['ru', entry.ru],
   ] as const
   return `  { ${fields.map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} },`
 }

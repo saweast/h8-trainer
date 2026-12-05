@@ -4,7 +4,7 @@ import { EXERCISE_CATALOG } from './exercises'
 import { TEMPLATE_EXAMPLES, exampleToSaveInputs } from './template-examples'
 
 const catalogSlugs = new Set(EXERCISE_CATALOG.map((e) => e.slug))
-const langs = ['uk', 'en'] as const
+const langs = ['uk', 'en', 'ru'] as const
 
 describe('template examples', () => {
   it('offers at least four programs with unique keys and template names', () => {

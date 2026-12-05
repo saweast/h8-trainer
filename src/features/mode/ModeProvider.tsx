@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth/authContext'
+import { isLanguage } from '@/i18n'
 import { useProfile, useUpdateProfile } from '@/features/profile/useProfile'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import { safeStorage } from '@/lib/storage'
@@ -40,7 +41,7 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   const { mutate } = updateProfile
 
   // Keep profiles.locale in step with the interface language (announcements can target a language).
-  const language = i18n.resolvedLanguage === 'en' ? 'en' : 'uk'
+  const language = isLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : 'uk'
   const storedLocale = profile.data?.locale
   useEffect(() => {
     if (isSupabaseConfigured && storedLocale && storedLocale !== language) mutate({ locale: language })

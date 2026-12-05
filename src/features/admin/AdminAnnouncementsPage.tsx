@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { AnnouncementCard } from '@/features/announcements/AnnouncementCard'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, LANGUAGE_LABELS, LANGUAGES } from '@/i18n'
 import {
   announcementStatus,
   AUDIENCES,
@@ -335,12 +335,11 @@ function Editor({ initial, onDone }: { initial: AnnouncementDraft; onDone: () =>
           <p className="text-sm">{t('admin.announcements.lang')}</p>
           <SegmentedControl
             value={d.lang ?? 'any'}
-            onChange={(v) => set('lang', v === 'any' ? null : (v as 'uk' | 'en'))}
+            onChange={(v) => set('lang', v === 'any' ? null : v)}
             ariaLabel={t('admin.announcements.lang')}
             options={[
-              { value: 'any', label: t('admin.announcements.langAny') },
-              { value: 'uk', label: 'Українська' },
-              { value: 'en', label: 'English' },
+              { value: 'any' as const, label: t('admin.announcements.langAny') },
+              ...LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] })),
             ]}
           />
         </div>

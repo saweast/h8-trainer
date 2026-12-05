@@ -42,21 +42,22 @@ const item = (slug: string, sets: number, min: number, max: number, restS: numbe
   ...extra,
 })
 
-const OR_PULL_UPS: Text = { uk: 'Або підтягування', en: 'Or pull-ups' }
-const PER_LEG: Text = { uk: 'Повтори на кожну ногу', en: 'Reps per leg' }
+const OR_PULL_UPS: Text = { uk: 'Або підтягування', en: 'Or pull-ups', ru: 'Или подтягивания' }
+const PER_LEG: Text = { uk: 'Повтори на кожну ногу', en: 'Reps per leg', ru: 'Повторы на каждую ногу' }
 
 export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
   {
     key: 'full_body_2x',
-    name: { uk: 'Все тіло · 2 рази на тиждень', en: 'Full body · 2× a week' },
+    name: { uk: 'Все тіло · 2 рази на тиждень', en: 'Full body · 2× a week', ru: 'Всё тело · 2 раза в неделю' },
     description: {
       uk: 'Для старту: два різні тренування на все тіло, між ними 2–3 дні відпочинку (напр. пн і чт). Коли в усіх підходах виходить верхня межа повторів — додай вагу.',
       en: 'A starting point: two different full-body workouts with 2–3 rest days between them (e.g. Mon and Thu). Once every set reaches the top of the rep range, add weight.',
+      ru: 'Для старта: две разные тренировки на всё тело, между ними 2–3 дня отдыха (напр. пн и чт). Когда во всех подходах получается верхняя граница повторов — добавь вес.',
     },
     level: 'beginner',
     days: [
       {
-        name: { uk: 'Все тіло 2× · А', en: 'Full body 2× · A' },
+        name: { uk: 'Все тіло 2× · А', en: 'Full body 2× · A', ru: 'Всё тело 2× · А' },
         items: [
           item('back_squat', 3, 6, 8, 150),
           item('barbell_bench_press', 3, 6, 8, 150),
@@ -67,7 +68,7 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Все тіло 2× · Б', en: 'Full body 2× · B' },
+        name: { uk: 'Все тіло 2× · Б', en: 'Full body 2× · B', ru: 'Всё тело 2× · Б' },
         items: [
           item('deadlift', 3, 5, 6, 180),
           item('overhead_press', 3, 6, 8, 150),
@@ -81,15 +82,16 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
   },
   {
     key: 'full_body_3x',
-    name: { uk: 'Все тіло · 3 рази на тиждень', en: 'Full body · 3× a week' },
+    name: { uk: 'Все тіло · 3 рази на тиждень', en: 'Full body · 3× a week', ru: 'Всё тело · 3 раза в неделю' },
     description: {
       uk: 'Три різні тренування на все тіло через день (напр. пн, ср, пт). Кожна група м’язів працює тричі на тиждень. Коли в усіх підходах виходить верхня межа повторів — додай вагу.',
       en: 'Three different full-body workouts on alternate days (e.g. Mon, Wed, Fri). Every muscle group trains three times a week. Once every set reaches the top of the rep range, add weight.',
+      ru: 'Три разные тренировки на всё тело через день (напр. пн, ср, пт). Каждая группа мышц работает трижды в неделю. Когда во всех подходах получается верхняя граница повторов — добавь вес.',
     },
     level: 'beginner',
     days: [
       {
-        name: { uk: 'Все тіло 3× · А', en: 'Full body 3× · A' },
+        name: { uk: 'Все тіло 3× · А', en: 'Full body 3× · A', ru: 'Всё тело 3× · А' },
         items: [
           item('back_squat', 3, 5, 8, 150),
           item('barbell_bench_press', 3, 5, 8, 150),
@@ -99,7 +101,7 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Все тіло 3× · Б', en: 'Full body 3× · B' },
+        name: { uk: 'Все тіло 3× · Б', en: 'Full body 3× · B', ru: 'Всё тело 3× · Б' },
         items: [
           item('romanian_deadlift', 3, 8, 10, 150),
           item('overhead_press', 3, 6, 8, 150),
@@ -110,7 +112,7 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Все тіло 3× · В', en: 'Full body 3× · C' },
+        name: { uk: 'Все тіло 3× · В', en: 'Full body 3× · C', ru: 'Всё тело 3× · В' },
         items: [
           item('leg_press', 3, 10, 12, 120),
           item('incline_dumbbell_press', 3, 8, 12, 120),
@@ -124,15 +126,16 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
   },
   {
     key: 'upper_lower',
-    name: { uk: 'Верх / Низ · 2–3 рази на тиждень', en: 'Upper / Lower · 2–3× a week' },
+    name: { uk: 'Верх / Низ · 2–3 рази на тиждень', en: 'Upper / Lower · 2–3× a week', ru: 'Верх / Низ · 2–3 раза в неделю' },
     description: {
       uk: 'Два тренування: верх тіла і ноги. При двох заняттях на тиждень — по одному кожного. При трьох програма сама чергує дні: верх-низ-верх, наступного тижня низ-верх-низ. Біцепс і трицепс — суперсетом.',
       en: 'Two workouts: upper body and legs. Training twice a week, do each once. Three times a week, the program alternates on its own: upper-lower-upper, then lower-upper-lower the next week. Biceps and triceps go as a superset.',
+      ru: 'Две тренировки: верх тела и ноги. При двух занятиях в неделю — каждая по разу. При трёх программа сама чередует дни: верх-низ-верх, на следующей неделе низ-верх-низ. Бицепс и трицепс — суперсетом.',
     },
     level: 'intermediate',
     days: [
       {
-        name: { uk: 'Верх', en: 'Upper' },
+        name: { uk: 'Верх', en: 'Upper', ru: 'Верх' },
         items: [
           item('barbell_bench_press', 4, 6, 8, 150),
           item('barbell_row', 4, 6, 8, 150),
@@ -143,7 +146,7 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Низ', en: 'Lower' },
+        name: { uk: 'Низ', en: 'Lower', ru: 'Низ' },
         items: [
           item('back_squat', 4, 6, 8, 180),
           item('romanian_deadlift', 3, 8, 10, 150),
@@ -157,15 +160,16 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
   },
   {
     key: 'push_pull_legs',
-    name: { uk: 'Жим / Тяга / Ноги · 3 рази на тиждень', en: 'Push / Pull / Legs · 3× a week' },
+    name: { uk: 'Жим / Тяга / Ноги · 3 рази на тиждень', en: 'Push / Pull / Legs · 3× a week', ru: 'Жим / Тяга / Ноги · 3 раза в неделю' },
     description: {
       uk: 'Класичний спліт на три дні: груди, плечі й трицепс; спина й біцепс; ноги. Кожну групу м’язів тренуєш раз на тиждень, зате з більшим обсягом. Між днями — хоча б один день відпочинку.',
       en: 'The classic three-day split: chest, shoulders and triceps; back and biceps; legs. Each muscle group trains once a week with more volume. Leave at least one rest day between sessions.',
+      ru: 'Классический сплит на три дня: грудь, плечи и трицепс; спина и бицепс; ноги. Каждую группу мышц тренируешь раз в неделю, зато с большим объёмом. Между днями — хотя бы один день отдыха.',
     },
     level: 'intermediate',
     days: [
       {
-        name: { uk: 'Жим', en: 'Push' },
+        name: { uk: 'Жим', en: 'Push', ru: 'Жим' },
         items: [
           item('barbell_bench_press', 4, 6, 8, 150),
           item('overhead_press', 3, 8, 10, 120),
@@ -176,10 +180,10 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Тяга', en: 'Pull' },
+        name: { uk: 'Тяга', en: 'Pull', ru: 'Тяга' },
         items: [
           item('deadlift', 3, 5, 5, 180),
-          item('pull_up', 3, 6, 10, 120, { note: { uk: 'Або тяга верхнього блока', en: 'Or lat pulldown' } }),
+          item('pull_up', 3, 6, 10, 120, { note: { uk: 'Або тяга верхнього блока', en: 'Or lat pulldown', ru: 'Или тяга верхнего блока' } }),
           item('seated_cable_row', 3, 10, 12, 90),
           item('face_pull', 3, 12, 15, 60),
           item('barbell_curl', 3, 8, 12, 60),
@@ -187,7 +191,7 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Ноги', en: 'Legs' },
+        name: { uk: 'Ноги', en: 'Legs', ru: 'Ноги' },
         items: [
           item('back_squat', 4, 6, 8, 180),
           item('romanian_deadlift', 3, 8, 10, 150),
@@ -201,15 +205,16 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
   },
   {
     key: 'machines_db',
-    name: { uk: 'Тренажери й гантелі · 2–3 рази на тиждень', en: 'Machines & dumbbells · 2–3× a week' },
+    name: { uk: 'Тренажери й гантелі · 2–3 рази на тиждень', en: 'Machines & dumbbells · 2–3× a week', ru: 'Тренажёры и гантели · 2–3 раза в неделю' },
     description: {
       uk: 'Для перших місяців у залі без штанги: два тренування на все тіло на тренажерах і з гантелями. Чергуй А і Б два або три рази на тиждень — програма підкаже, який день наступний.',
       en: 'For your first months in the gym, no barbell needed: two full-body workouts on machines and dumbbells. Alternate A and B two or three times a week — the program tells you which day is next.',
+      ru: 'Для первых месяцев в зале без штанги: две тренировки на всё тело на тренажёрах и с гантелями. Чередуй А и Б два или три раза в неделю — программа подскажет, какой день следующий.',
     },
     level: 'beginner',
     days: [
       {
-        name: { uk: 'Тренажери · А', en: 'Machines · A' },
+        name: { uk: 'Тренажери · А', en: 'Machines · A', ru: 'Тренажёры · А' },
         items: [
           item('leg_press', 3, 10, 12, 120),
           item('machine_chest_press', 3, 10, 12, 90),
@@ -220,7 +225,7 @@ export const TEMPLATE_EXAMPLES: ExampleProgram[] = [
         ],
       },
       {
-        name: { uk: 'Тренажери · Б', en: 'Machines · B' },
+        name: { uk: 'Тренажери · Б', en: 'Machines · B', ru: 'Тренажёры · Б' },
         items: [
           item('goblet_squat', 3, 10, 12, 90),
           item('dumbbell_bench_press', 3, 8, 12, 90),

@@ -61,6 +61,7 @@ export function photoUrls(slug: string): { start: string; end: string } {
 const loaders: Record<Language, () => Promise<Record<string, ExerciseGuide>>> = {
   uk: () => import('./exercise-guides/uk.json').then((m) => m.default as Record<string, ExerciseGuide>),
   en: () => import('./exercise-guides/en.json').then((m) => m.default as Record<string, ExerciseGuide>),
+  ru: () => import('./exercise-guides/ru.json').then((m) => m.default as Record<string, ExerciseGuide>),
 }
 
 export function useExerciseGuide(slug: string | null | undefined, lang: Language) {

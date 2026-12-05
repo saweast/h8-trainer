@@ -16,7 +16,7 @@ import { useExercises, useFavoriteExercises } from '@/features/exercises/api'
 import { FavoriteButton } from '@/features/exercises/FavoriteButton'
 import { ExerciseThumb } from '@/features/exercises/guide/ExerciseThumb'
 import { CreateExerciseForm } from '@/features/exercises/CreateExerciseForm'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, LANGUAGES } from '@/i18n'
 import { favoritesFirst } from '@/lib/favorites'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
@@ -72,7 +72,7 @@ export function ExercisesPage() {
     () =>
       favoritesFirst(
         all.filter(
-          (e) => (!muscle || e.muscle === muscle) && namesMatch([exerciseName(e, 'uk'), exerciseName(e, 'en')], deferredQuery),
+          (e) => (!muscle || e.muscle === muscle) && namesMatch(LANGUAGES.map((l) => exerciseName(e, l)), deferredQuery),
         ),
         (e) => e.favorite,
         (a, b) => exerciseName(a, lang).localeCompare(exerciseName(b, lang), lang),

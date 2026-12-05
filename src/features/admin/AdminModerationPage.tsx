@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EXERCISE_CATALOG, type CatalogExercise } from '@/data/exercises'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, type Language } from '@/i18n'
 import {
   catalogInsertSql,
   catalogJsonLine,
@@ -27,7 +27,7 @@ import { BackHeader } from './BackHeader'
 type Filter = 'all' | 'catalog' | 'duplicates'
 
 const catalogSlugs = new Set(EXERCISE_CATALOG.map((e) => e.slug))
-const catalogName = (e: CatalogExercise, lang: 'uk' | 'en') => e[lang]
+const catalogName = (e: CatalogExercise, lang: Language) => e[lang]
 
 /** Custom exercises, read-only: catalog look-alikes, duplicates, and a ready catalog entry for new ones. */
 export function AdminModerationPage() {
@@ -190,19 +190,22 @@ function NewCatalogSection({ exercise: c }: { exercise: AdminCustomExercise }) {
   const { t } = useTranslation()
   const [uk, setUk] = useState(c.name.trim())
   const [en, setEn] = useState('')
+  const [ru, setRu] = useState('')
   const [slugEdited, setSlugEdited] = useState<string | null>(null)
   const slug = slugEdited ?? slugify(en || uk)
 
-  const entry: CatalogExercise = { slug, muscle: c.muscleGroup, equipment: c.equipment, uk: uk.trim(), en: en.trim() }
+  const entry: CatalogExercise = { slug, muscle: c.muscleGroup, equipment: c.equipment, uk: uk.trim(), en: en.trim(), ru: ru.trim() }
   const problem = !entry.uk
     ? t('admin.moderation.needUk')
     : !entry.en
       ? t('admin.moderation.needEn')
-      : !SLUG_PATTERN.test(slug)
-        ? t('admin.moderation.badSlug')
-        : catalogSlugs.has(slug)
-          ? t('admin.moderation.slugTaken')
-          : null
+      : !entry.ru
+        ? t('admin.moderation.needRu')
+        : !SLUG_PATTERN.test(slug)
+          ? t('admin.moderation.badSlug')
+          : catalogSlugs.has(slug)
+            ? t('admin.moderation.slugTaken')
+            : null
 
   const copy = async (text: string) => {
     try {
@@ -233,6 +236,10 @@ function NewCatalogSection({ exercise: c }: { exercise: AdminCustomExercise }) {
           placeholder="Hammer incline press"
           className="h-10 rounded-xl"
         />
+        <Label htmlFor="cat-ru" className="text-xs">
+          {t('admin.moderation.nameRu')}
+        </Label>
+        <Input id="cat-ru" value={ru} onChange={(e) => setRu(e.target.value)} maxLength={80} className="h-10 rounded-xl" />
         <Label htmlFor="cat-slug" className="text-xs">
           slug
         </Label>

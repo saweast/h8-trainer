@@ -1,9 +1,11 @@
 import { format, type Locale } from 'date-fns'
-import { enUS, uk } from 'date-fns/locale'
+import { enUS, ru, uk } from 'date-fns/locale'
 import type { Language } from '@/i18n'
 
+const DATE_LOCALES: Record<Language, Locale> = { uk, en: enUS, ru }
+
 export function dateLocale(lang: Language): Locale {
-  return lang === 'en' ? enUS : uk
+  return DATE_LOCALES[lang]
 }
 
 /** "Вівторок, 4 листопада" / "Tuesday, November 4" */

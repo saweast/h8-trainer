@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { SegmentedControl } from '@/components/common/SegmentedControl'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, intlLocale } from '@/i18n'
 import { bucketWorkouts, parseDay, type ActiveWindow, type ActivityDay, type WorkoutBucket } from '@/lib/adminSeries'
 import { dateLocale } from '@/lib/dates'
 
@@ -23,7 +23,7 @@ function useDayLabel() {
 
 function useNumber() {
   const lang = currentLanguage()
-  const formatter = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'uk-UA')
+  const formatter = new Intl.NumberFormat(intlLocale(lang))
   return (value: number) => formatter.format(value)
 }
 

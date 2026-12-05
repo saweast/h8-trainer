@@ -10,7 +10,7 @@ import { MUSCLE_GROUPS, exerciseName, namesMatch, type MuscleGroup } from '@/dat
 import { useMode } from '@/features/mode/modeContext'
 import { NoteIcon, NoteTarget } from '@/features/notes/ClientNotes'
 import { noteFlag, useClientNotes } from '@/features/notes/api'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, LANGUAGES } from '@/i18n'
 import { favoritesFirst } from '@/lib/favorites'
 import { cn } from '@/lib/utils'
 import { useExercises, useFavoriteExercises, type Exercise } from './api'
@@ -62,7 +62,7 @@ export function ExercisePicker({
       (e) =>
         (!catalogOnly || e.slug !== null) &&
         (!muscle || e.muscle === muscle) &&
-        namesMatch([exerciseName(e, 'uk'), exerciseName(e, 'en')], deferredQuery),
+        namesMatch(LANGUAGES.map((l) => exerciseName(e, l)), deferredQuery),
     )
     return favoritesFirst(
       items,

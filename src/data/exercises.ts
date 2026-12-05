@@ -25,6 +25,7 @@ export interface CatalogExercise {
   equipment: Equipment
   uk: string
   en: string
+  ru: string
 }
 
 /** Global catalog, the same list that supabase/migrations/*_seed_exercises.sql inserts. */
@@ -38,17 +39,18 @@ export function exerciseName(exercise: { slug: string | null; name: string }, la
   return entry ? entry[lang] : exercise.name
 }
 
-/** Case- and apostrophe-insensitive search on both languages. */
+/** Lower case, no apostrophes, «ё» as «е» (people rarely type «ё»). */
+const normalize = (s: string) => s.toLocaleLowerCase('uk').replace(/[’'ʼ`]/g, '').replaceAll('ё', 'е')
+
+/** Case- and apostrophe-insensitive search on every language. */
 export function matchesQuery(exercise: CatalogExercise, query: string): boolean {
-  const normalize = (s: string) => s.toLocaleLowerCase('uk').replace(/[’'ʼ`]/g, '')
   const q = normalize(query.trim())
   if (!q) return true
-  return normalize(exercise.uk).includes(q) || normalize(exercise.en).includes(q)
+  return [exercise.uk, exercise.en, exercise.ru].some((n) => normalize(n).includes(q))
 }
 
-/** Search over any set of display names (e.g. uk + en), ignoring case and apostrophes. */
+/** Search over any set of display names (e.g. uk + en + ru), ignoring case and apostrophes. */
 export function namesMatch(names: string[], query: string): boolean {
-  const normalize = (s: string) => s.toLocaleLowerCase('uk').replace(/[’'ʼ`]/g, '')
   const q = normalize(query.trim())
   if (!q) return true
   return names.some((n) => normalize(n).includes(q))

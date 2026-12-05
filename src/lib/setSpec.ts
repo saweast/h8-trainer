@@ -255,7 +255,7 @@ function groupSets(sets: SpecSet[]): SetGroup[] {
 }
 
 export interface FormatOptions extends SpecOptions {
-  /** "uk" writes "82,5x8". */
+  /** "uk" and "ru" write "82,5x8". */
   locale?: string
   /** Marker for warm-ups the guess would miss. */
   warmupMarker?: string
@@ -264,7 +264,7 @@ export interface FormatOptions extends SpecOptions {
 /** Planned or performed sets back to notation: "20x10, 50x5, 80x8x3". */
 export function formatSetSpec(sets: SpecSet[], options: FormatOptions = {}): string {
   const bodyweight = options.bodyweight ?? false
-  const decimalComma = options.locale === 'uk'
+  const decimalComma = options.locale === 'uk' || options.locale === 'ru'
   const marker = options.warmupMarker ?? (options.locale === 'en' ? 'w' : 'р')
   const groups = groupSets(sets)
   const guessed = guessWarmups(groups)

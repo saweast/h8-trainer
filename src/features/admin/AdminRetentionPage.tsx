@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { currentLanguage } from '@/i18n'
+import { currentLanguage, intlLocale, type Language } from '@/i18n'
 import { averageRetention, churnedUsers, cohortRows, workoutFunnel, type CohortRow } from '@/lib/adminAnalytics'
 import { parseDay } from '@/lib/adminSeries'
 import { dateLocale } from '@/lib/dates'
@@ -17,8 +17,8 @@ import { useLastActiveLabel } from './lastActive'
 
 const WEEKS = 12
 
-function percent(share: number, lang: string) {
-  return new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'uk-UA', { style: 'percent', maximumFractionDigits: 0 }).format(share)
+function percent(share: number, lang: Language) {
+  return new Intl.NumberFormat(intlLocale(lang), { style: 'percent', maximumFractionDigits: 0 }).format(share)
 }
 
 /** Does users come back: the workout funnel, weekly cohorts and regulars who stopped. */

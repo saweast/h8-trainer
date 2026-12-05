@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isLanguage, type Language } from '@/i18n'
 import type { Tables } from '@/lib/db.types'
 import { supabase } from '@/lib/supabase'
 
@@ -10,7 +11,7 @@ export interface Profile {
   /** Granted by an admin; without it "I'm a trainer" can't be switched on. */
   canBeTrainer: boolean
   isAdmin: boolean
-  locale: 'uk' | 'en'
+  locale: Language
 }
 
 type ProfileRow = Pick<
@@ -28,7 +29,7 @@ function fromRow(row: ProfileRow): Profile {
     isTrainer: row.is_trainer,
     canBeTrainer: row.can_be_trainer,
     isAdmin: row.is_admin,
-    locale: row.locale === 'en' ? 'en' : 'uk',
+    locale: isLanguage(row.locale) ? row.locale : 'uk',
   }
 }
 
