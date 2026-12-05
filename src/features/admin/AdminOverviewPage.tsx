@@ -83,7 +83,7 @@ function StatTile({
 
 function LiveRow({ workout, now }: { workout: AdminLiveWorkout; now: number }) {
   const { t } = useTranslation()
-  const minutes = Math.max(0, Math.round((now - new Date(workout.startedAt).getTime()) / 60_000))
+  const minutes = Math.max(0, Math.round((now - new Date(workout.startedAt).getTime() - workout.pausedS * 1000) / 60_000))
   const idle = Math.max(0, Math.round((now - new Date(workout.lastActivityAt).getTime()) / 60_000))
   const who = workout.trainerName ? t('admin.overview.liveWithTrainer', { name: workout.trainerName }) : t('admin.overview.liveSelf')
   return (

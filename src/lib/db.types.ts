@@ -1922,6 +1922,7 @@ export type Database = {
           finished_at: string
           id: string
           membership_id: string
+          paused_s: number
           set_count: number
           started_at: string
           title: string
@@ -2005,6 +2006,7 @@ export type Database = {
           group_id: string
           id: string
           last_activity_at: string
+          paused_s: number
           started_at: string
           title: string
           trainer_id: string
@@ -2126,6 +2128,7 @@ export type Database = {
           finished_at: string
           id: string
           is_group: boolean
+          paused_s: number
           set_count: number
           started_at: string
           title: string

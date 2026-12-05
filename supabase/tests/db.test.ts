@@ -3920,6 +3920,26 @@ describe('continuing a finished workout', () => {
     expect(summary).toEqual({ set_count: 2, paused_s: reopened.paused_s })
   })
 
+  it('shows the admin the break too, in every view of a workout', async () => {
+    const admin = await createUser('Resumeadmin')
+    await db.query(`update public.profiles set is_admin = true where id = $1`, [admin.userId])
+    const id = await workout(me.athleteId, [true])
+    await finish(id)
+    await finishedAgo(id, '20 minutes')
+    await resume(id)
+    const { paused_s: paused } = await state(id)
+    expect(paused).toBeGreaterThan(0)
+
+    const live = await asUser(admin.userId, (tx) => rows(tx, `select id, paused_s from public.admin_live_workouts() where id = $1`, [id]))
+    expect(live).toEqual([{ id, paused_s: paused }])
+    await finish(id)
+    const asAdmin = <T extends Row>(sql: string) => asUser(admin.userId, (tx) => rows<T>(tx, sql, [id]))
+    expect(await asAdmin(`select paused_s from public.admin_athlete_workouts('${me.athleteId}') where id = $1`)).toEqual([{ paused_s: paused }])
+    expect(await asAdmin(`select paused_s from public.admin_workouts_export(7, 'UTC') where id = $1`)).toEqual([{ paused_s: paused }])
+    const [{ w }] = await asAdmin<{ w: { paused_s: number } }>(`select public.admin_workout($1) as w`)
+    expect(w.paused_s).toBe(paused)
+  })
+
   it('refuses after 3 hours, for strangers, and while another workout is going', async () => {
     const old = await workout(me.athleteId, [true])
     await finish(old)

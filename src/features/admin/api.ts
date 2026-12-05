@@ -144,8 +144,7 @@ export function useAdminAthleteWorkouts(athleteId: string | undefined, enabled =
         title: r.title ?? '',
         startedAt: r.started_at,
         finishedAt: r.finished_at,
-        // admin RPCs don't return the break of a continued workout yet: shown with it
-        pausedS: 0,
+        pausedS: r.paused_s ?? 0,
         membershipId: r.membership_id,
         exerciseCount: r.exercise_count ?? 0,
         setCount: r.set_count ?? 0,
@@ -173,6 +172,8 @@ export interface AdminWorkout {
   title: string
   startedAt: string
   finishedAt: string | null
+  /** The break of a continued workout: not part of its duration. */
+  pausedS: number
   notes: string | null
   membershipId: string | null
   exercises: { id: string; slug: string | null; name: string; notes: string | null; sets: AdminWorkoutSet[] }[]
@@ -185,6 +186,7 @@ interface AdminWorkoutJson {
   title: string
   started_at: string
   finished_at: string | null
+  paused_s?: number
   notes: string | null
   membership_id: string | null
   exercises: {
@@ -221,6 +223,7 @@ export function useAdminWorkout(workoutId: string | undefined, enabled = true) {
         title: w.title,
         startedAt: w.started_at,
         finishedAt: w.finished_at,
+        pausedS: w.paused_s ?? 0,
         notes: w.notes,
         membershipId: w.membership_id,
         exercises: w.exercises.map((e) => ({
@@ -343,6 +346,8 @@ export interface AdminLiveWorkout {
   id: string
   title: string
   startedAt: string
+  /** The break, if the workout was finished and continued. */
+  pausedS: number
   lastActivityAt: string
   athleteId: string
   athleteName: string
@@ -367,6 +372,7 @@ export function useAdminLiveWorkouts() {
         id: r.id,
         title: r.title ?? '',
         startedAt: r.started_at,
+        pausedS: r.paused_s ?? 0,
         lastActivityAt: r.last_activity_at,
         athleteId: r.athlete_id,
         athleteName: r.athlete_name,
@@ -542,6 +548,7 @@ export interface AdminExportWorkout {
   day: string
   startedAt: string
   finishedAt: string
+  pausedS: number
   athleteName: string
   athleteHasAccount: boolean
   trainerName: string | null
@@ -560,6 +567,7 @@ export async function fetchAdminWorkoutsExport(period: AdminPeriod): Promise<Adm
     day: r.day,
     startedAt: r.started_at,
     finishedAt: r.finished_at,
+    pausedS: r.paused_s ?? 0,
     athleteName: r.athlete_name,
     athleteHasAccount: r.athlete_has_account,
     trainerName: r.trainer_name ?? null,
