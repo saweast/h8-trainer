@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { queryClient } from '@/lib/queryClient'
 import { authRedirectUrl, isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { AuthContext, type AuthContextValue, type AuthUser } from './authContext'
 import { useActivityPing } from './useActivityPing'
@@ -41,7 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session)
       setLoading(false)
     })
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      // The offline copy of the cache belongs to this account: none of it may outlive the sign-out.
+      if (event === 'SIGNED_OUT') queryClient.clear()
       setSession(next)
       setLoading(false)
     })

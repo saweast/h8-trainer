@@ -1,10 +1,45 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryOptions } from '@tanstack/react-query'
 import { dropsAfter } from '@/lib/dropSets'
 import type { ExerciseRecords } from '@/lib/records'
-import type { TablesUpdate } from '@/lib/db.types'
 import { supabase } from '@/lib/supabase'
 import { loneSupersets } from '@/lib/superset'
 import type { PlannedSet, PreviousSet } from '@/lib/templatePrefill'
+import {
+  activeWorkoutKey,
+  AUTO_FINISH_IDLE_MS,
+  bumpLocalEdits,
+  byPosition,
+  expectRows,
+  fetchWorkout,
+  localEdits,
+  pendingWrites,
+  recentWorkoutsKey,
+  reloadAfterRefusal,
+  retryWrite,
+  workoutKey,
+  WorkoutGoneError,
+  workoutScope,
+  writeKey,
+  type FinishResult,
+  type SetPatch,
+  type WriteKind,
+  type WriteVariables,
+} from './writes'
+
+export {
+  activeWorkoutKey,
+  AUTO_FINISH_IDLE_MS,
+  finishedHere,
+  NotSavedError,
+  pendingWrites,
+  recentWorkoutsKey,
+  workoutKey,
+  WorkoutGoneError,
+} from './writes'
+
+const newId = () => crypto.randomUUID()
+/** How often an open workout re-reads the server, so trainer and client see each other's sets. */
+const LIVE_SYNC_MS = 5_000
 
 // Types -------------------------------------------------------------------------------------
 
@@ -75,115 +110,6 @@ export interface WorkoutSummary {
   volumeKg: number
 }
 
-// Keys --------------------------------------------------------------------------------------
-
-export const workoutKey = (id: string) => ['workout', id] as const
-export const activeWorkoutKey = (athleteId: string | undefined) => ['active-workout', athleteId] as const
-export const recentWorkoutsKey = (athleteId: string | undefined) => ['recent-workouts', athleteId] as const
-
-const byPosition = <T extends { position: number }>(a: T, b: T) => a.position - b.position
-const newId = () => crypto.randomUUID()
-
-/** A workout left without changes this long is finished automatically (also on the server). */
-export const AUTO_FINISH_IDLE_MS = 30 * 60_000
-/** How often an open workout re-reads the server, so trainer and client see each other's sets. */
-const LIVE_SYNC_MS = 5_000
-
-const workoutScope = (workoutId: string) => `workout:${workoutId}`
-
-/** A write that reached the server but changed nothing: the row is gone or not ours anymore. */
-export class NotSavedError extends Error {
-  constructor(what: string) {
-    super(`${what}: nothing was saved`)
-    this.name = 'NotSavedError'
-  }
-}
-
-/** Retry only when the request didn't get an answer; a refusal from the database won't change. */
-function retryNetwork(failures: number, error: unknown) {
-  if (error instanceof NotSavedError) return false
-  const code = (error as { code?: string } | null)?.code
-  return !code && failures < 3
-}
-
-/** Awaits an update/delete with `.select('id')` and fails unless it touched at least one row. */
-async function expectRows(
-  request: PromiseLike<{ data: unknown[] | null; error: unknown }>,
-  what: string,
-): Promise<void> {
-  const { data, error } = await request
-  if (error) throw error
-  if (!data?.length) throw new NotSavedError(what)
-}
-
-// Local edits per workout, so a live refetch that started before an edit doesn't undo it.
-const localEdits = new Map<string, number>()
-const bumpLocalEdits = (workoutId: string) => localEdits.set(workoutId, (localEdits.get(workoutId) ?? 0) + 1)
-
-/** Writes for this workout still queued or in flight. */
-export function pendingWrites(queryClient: QueryClient, workoutId: string) {
-  return queryClient.isMutating({ predicate: (m) => m.options.scope?.id === workoutScope(workoutId) })
-}
-
-const WORKOUT_SELECT = `id, athlete_id, title, started_at, finished_at, notes, template_id, program_id, membership_id, created_by, group_id, last_activity_at,
-  workout_exercises (id, exercise_id, position, notes, difficulty, athlete_feedback, superset,
-    sets (id, workout_exercise_id, position, weight_kg, reps, is_warmup, is_drop, rpe, completed_at))`
-
-/** The workout doesn't exist (deleted) or isn't visible to me. */
-export class WorkoutGoneError extends Error {
-  constructor() {
-    super('workout not found')
-    this.name = 'WorkoutGoneError'
-  }
-}
-
-/** Workouts finished from this screen (vs. by the other device or automatically). */
-export const finishedHere = new Set<string>()
-
-async function fetchWorkout(id: string): Promise<Workout> {
-  const { data, error } = await supabase!.from('workouts').select(WORKOUT_SELECT).eq('id', id).maybeSingle()
-  if (error) throw error
-  if (!data) throw new WorkoutGoneError()
-  return {
-    id: data.id,
-    athleteId: data.athlete_id,
-    title: data.title,
-    startedAt: data.started_at,
-    finishedAt: data.finished_at,
-    notes: data.notes,
-    templateId: data.template_id,
-    programId: data.program_id,
-    membershipId: data.membership_id,
-    createdBy: data.created_by,
-    groupId: data.group_id,
-    lastActivityAt: data.last_activity_at,
-    exercises: data.workout_exercises
-      .map((we) => ({
-        id: we.id,
-        exerciseId: we.exercise_id,
-        position: we.position,
-        notes: we.notes,
-        difficulty: we.difficulty,
-        athleteFeedback: we.athlete_feedback,
-        superset: we.superset,
-        sets: we.sets
-          .map((s) => ({
-            id: s.id,
-            workoutExerciseId: s.workout_exercise_id,
-            position: s.position,
-            weightKg: Number(s.weight_kg),
-            reps: s.reps,
-            isWarmup: s.is_warmup,
-            isDrop: s.is_drop,
-            rpe: s.rpe === null ? null : Number(s.rpe),
-            completedAt: s.completed_at,
-          }))
-          .sort(byPosition),
-      }))
-      .sort(byPosition),
-  }
-}
-
 // Queries -----------------------------------------------------------------------------------
 
 export function useWorkout(id: string | undefined) {
@@ -205,7 +131,9 @@ export function workoutQueryOptions(queryClient: QueryClient, id: string | undef
     queryFn: async (): Promise<Workout> => {
       const editsBefore = localEdits.get(id!) ?? 0
       let fresh = await fetchWorkout(id!)
-      if (!fresh.finishedAt && Date.now() - new Date(fresh.lastActivityAt).getTime() > AUTO_FINISH_IDLE_MS) {
+      // Not while sets logged offline are still on their way: they are the activity the server missed.
+      const idle = Date.now() - new Date(fresh.lastActivityAt).getTime() > AUTO_FINISH_IDLE_MS
+      if (!fresh.finishedAt && idle && pendingWrites(queryClient, id!) === 0) {
         // Idle too long: the server finishes it (same rule as the background job).
         const { error } = await supabase!.rpc('close_stale_workouts', { p_athlete: fresh.athleteId })
         if (!error) {
@@ -246,12 +174,15 @@ export interface ActiveWorkoutInfo {
 
 /** The athlete's unfinished workout, if any (resume instead of starting a second one). */
 export function useActiveWorkout(athleteId: string | undefined) {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: activeWorkoutKey(athleteId),
     enabled: Boolean(supabase && athleteId),
     queryFn: async (): Promise<ActiveWorkoutInfo | null> => {
-      // Abandoned sessions (30 min without changes) are finished before "in progress" is shown.
-      await supabase!.rpc('close_stale_workouts', { p_athlete: athleteId! })
+      // Abandoned sessions (30 min without changes) are finished before "in progress" is shown,
+      // unless writes from an offline stretch are still queued (they'd land in a closed workout).
+      const queued = queryClient.isMutating({ mutationKey: ['workout-write'] }) > 0
+      if (!queued) await supabase!.rpc('close_stale_workouts', { p_athlete: athleteId! })
       const { data, error } = await supabase!
         .from('workouts')
         .select('id, title, started_at, created_by')
@@ -373,7 +304,6 @@ export function useStartWorkout(athleteId: string | undefined) {
 // Every change updates the cached workout first (instant UI) and runs in one serial queue per
 // workout, so a set added and immediately edited reaches the server in order.
 
-type SetPatch = Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'isWarmup' | 'rpe' | 'completedAt'>>
 
 function updateCached(queryClient: QueryClient, workoutId: string, fn: (w: Workout) => Workout) {
   bumpLocalEdits(workoutId)
@@ -390,19 +320,6 @@ function mapSets(w: Workout, fn: (s: WorkoutSet) => WorkoutSet | null): Workout 
   }
 }
 
-function toSetRow(s: WorkoutSet) {
-  return {
-    id: s.id,
-    workout_exercise_id: s.workoutExerciseId,
-    position: s.position,
-    weight_kg: s.weightKg,
-    reps: s.reps,
-    is_warmup: s.isWarmup,
-    is_drop: s.isDrop,
-    rpe: s.rpe,
-    completed_at: s.completedAt,
-  }
-}
 
 export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
   const queryClient = useQueryClient()
@@ -410,113 +327,22 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
   // On failure: tell the user and reload the workout so the screen matches the server.
   const onError = () => {
     notifyError?.()
-    void queryClient.invalidateQueries({ queryKey: workoutKey(workoutId) })
+    reloadAfterRefusal(queryClient, workoutId)
   }
   const current = () => queryClient.getQueryData<Workout>(workoutKey(workoutId))
 
   // The cache is updated synchronously in the wrappers below; the mutations only talk to the
-  // server, queued in order behind each other.
-  const insertExercise = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async (we: WorkoutExercise) => {
-      // Upserts that ignore duplicates: a retry after a lost response must not fail on the same id.
-      const { error } = await supabase!
-        .from('workout_exercises')
-        .upsert(
-          { id: we.id, workout_id: workoutId, exercise_id: we.exerciseId, position: we.position, superset: we.superset },
-          { onConflict: 'id', ignoreDuplicates: true },
-        )
-      if (error) throw error
-      if (we.sets.length) {
-        const { error: setsError } = await supabase!
-          .from('sets')
-          .upsert(we.sets.map(toSetRow), { onConflict: 'id', ignoreDuplicates: true })
-        if (setsError) throw setsError
-      }
-    },
-  })
-
-  const deleteExercise = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async (workoutExerciseId: string) => {
-      await expectRows(supabase!.from('workout_exercises').delete().eq('id', workoutExerciseId).select('id'), 'delete exercise')
-    },
-  })
-
-  const insertSet = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async (set: WorkoutSet) => {
-      const { error } = await supabase!.from('sets').upsert(toSetRow(set), { onConflict: 'id', ignoreDuplicates: true })
-      if (error) throw error
-    },
-  })
-
-  // One call: the drop goes in after its chain and the sets below move down (safe to retry).
-  const insertDrop = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async ({ set, afterSetId }: { set: WorkoutSet; afterSetId: string }) => {
-      const { error } = await supabase!.rpc('add_drop_set', {
-        p_id: set.id,
-        p_after: afterSetId,
-        p_weight_kg: set.weightKg,
-        p_reps: set.reps,
-      })
-      if (error) throw error
-    },
-  })
-
-  const patchSet = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async ({ setId, patch }: { setId: string; patch: SetPatch }) => {
-      const row: TablesUpdate<'sets'> = {}
-      if (patch.weightKg !== undefined) row.weight_kg = patch.weightKg
-      if (patch.reps !== undefined) row.reps = patch.reps
-      if (patch.isWarmup !== undefined) row.is_warmup = patch.isWarmup
-      if (patch.rpe !== undefined) row.rpe = patch.rpe
-      if (patch.completedAt !== undefined) row.completed_at = patch.completedAt
-      await expectRows(supabase!.from('sets').update(row).eq('id', setId).select('id'), 'update set')
-    },
-  })
-
-  const patchExercise = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async ({ id, patch }: { id: string; patch: ExerciseFeedbackPatch }) => {
-      const row: TablesUpdate<'workout_exercises'> = {}
-      if (patch.difficulty !== undefined) row.difficulty = patch.difficulty
-      if (patch.athleteFeedback !== undefined) row.athlete_feedback = patch.athleteFeedback?.trim() || null
-      await expectRows(supabase!.from('workout_exercises').update(row).eq('id', id).select('id'), 'exercise feedback')
-    },
-  })
-
-  const patchSuperset = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async ({ id, superset }: { id: string; superset: number | null }) => {
-      await expectRows(supabase!.from('workout_exercises').update({ superset }).eq('id', id).select('id'), 'superset')
-    },
-  })
-
-  const deleteSets = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    mutationFn: async (setIds: string[]) => {
-      await expectRows(supabase!.from('sets').delete().in('id', setIds).select('id'), 'delete set')
-    },
-  })
+  // server, queued in order behind each other. Their functions live in ./writes (by key), so a
+  // write left over from an offline session still runs after a reload.
+  const write = <K extends WriteKind>(kind: K) => ({ mutationKey: writeKey(kind), scope, onError })
+  const insertExercise = useMutation<void, Error, WriteVariables['insertExercise']>(write('insertExercise'))
+  const deleteExercise = useMutation<void, Error, WriteVariables['deleteExercise']>(write('deleteExercise'))
+  const insertSet = useMutation<void, Error, WriteVariables['insertSet']>(write('insertSet'))
+  const insertDrop = useMutation<void, Error, WriteVariables['insertDrop']>(write('insertDrop'))
+  const patchSet = useMutation<void, Error, WriteVariables['patchSet']>(write('patchSet'))
+  const patchExercise = useMutation<void, Error, WriteVariables['patchExercise']>(write('patchExercise'))
+  const patchSuperset = useMutation<void, Error, WriteVariables['patchSuperset']>(write('patchSuperset'))
+  const deleteSets = useMutation<void, Error, WriteVariables['deleteSets']>(write('deleteSets'))
 
   /**
    * `at`: a split session puts the same exercise at the same position for every client.
@@ -550,7 +376,7 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
       ...old,
       exercises: [...old.exercises, we].sort(byPosition),
     }))
-    insertExercise.mutate(we)
+    insertExercise.mutate({ workoutId, we })
   }
 
   /** New superset numbers by workout exercise id (null = plain exercise again). */
@@ -560,7 +386,7 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
       ...old,
       exercises: old.exercises.map((e) => (changes.has(e.id) ? { ...e, superset: changes.get(e.id)! } : e)),
     }))
-    for (const [id, superset] of changes) patchSuperset.mutate({ id, superset })
+    for (const [id, superset] of changes) patchSuperset.mutate({ workoutId, id, superset })
   }
 
   const removeExercise = (workoutExerciseId: string) => {
@@ -568,7 +394,7 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
       ...old,
       exercises: old.exercises.filter((e) => e.id !== workoutExerciseId),
     }))
-    deleteExercise.mutate(workoutExerciseId)
+    deleteExercise.mutate({ workoutId, workoutExerciseId })
     // The last partner of a superset gone: what's left is a plain exercise again.
     const lone = loneSupersets(current()?.exercises ?? [])
     setSupersets(new Map(lone.map((e) => [e.id, null])))
@@ -594,12 +420,12 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
       ...old,
       exercises: old.exercises.map((e) => (e.id === workoutExerciseId ? { ...e, sets: [...e.sets, set] } : e)),
     }))
-    insertSet.mutate(set)
+    insertSet.mutate({ workoutId, set })
   }
 
   const updateSet = (setId: string, patch: SetPatch) => {
     updateCached(queryClient, workoutId, (old) => mapSets(old, (s) => (s.id === setId ? { ...s, ...patch } : s)))
-    patchSet.mutate({ setId, patch })
+    patchSet.mutate({ workoutId, setId, patch })
   }
 
   const setFeedback = (workoutExerciseId: string, patch: ExerciseFeedbackPatch) => {
@@ -607,7 +433,7 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
       ...old,
       exercises: old.exercises.map((e) => (e.id === workoutExerciseId ? { ...e, ...patch } : e)),
     }))
-    patchExercise.mutate({ id: workoutExerciseId, patch })
+    patchExercise.mutate({ workoutId, id: workoutExerciseId, patch })
     void queryClient.invalidateQueries({ queryKey: ['plan-facts'] })
   }
 
@@ -640,7 +466,7 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
         return { ...e, sets: [...moved.slice(0, at), set, ...moved.slice(at)] }
       }),
     }))
-    insertDrop.mutate({ set, afterSetId })
+    insertDrop.mutate({ workoutId, set, afterSetId })
   }
 
   /** Removing a set that drops continue removes its drops too: they'd hang on the wrong set. */
@@ -649,46 +475,20 @@ export function useWorkoutActions(workoutId: string, notifyError?: () => void) {
     const index = sets.findIndex((s) => s.id === setId)
     const ids = new Set([setId, ...dropsAfter(sets, index).map((s) => s.id)])
     updateCached(queryClient, workoutId, (old) => mapSets(old, (s) => (ids.has(s.id) ? null : s)))
-    deleteSets.mutate([...ids])
+    deleteSets.mutate({ workoutId, setIds: [...ids] })
   }
 
-  const finish = useMutation({
-    scope,
-    retry: retryNetwork,
-    onError,
-    // Queued behind every edit above, so the server already has all of them. The server decides
-    // what was done: a stale screen (the other device) can't drop sets it hasn't seen yet.
-    mutationFn: async ({ title }: { title: string }) => {
-      const before = current()
-      const doneHere = before?.exercises.flatMap((e) => e.sets).filter((s) => s.completedAt).length ?? 0
-      finishedHere.add(workoutId)
-      const { data, error } = await supabase!.rpc('finish_workout', { p_workout: workoutId, p_title: title })
-      if (error) throw error
-      const result = data[0]
-      if (!result?.finished_at) throw new NotSavedError('finish workout')
-      const saved = await fetchWorkout(workoutId)
-      if (!saved.finishedAt) throw new NotSavedError('finish workout')
-      bumpLocalEdits(workoutId)
-      queryClient.setQueryData(workoutKey(workoutId), saved)
-      return { athleteId: saved.athleteId, savedSets: result.completed_sets, doneHere }
-    },
-    onSuccess: ({ athleteId }) => {
-      void queryClient.invalidateQueries({ queryKey: activeWorkoutKey(athleteId) })
-      void queryClient.invalidateQueries({ queryKey: recentWorkoutsKey(athleteId) })
-      void queryClient.invalidateQueries({ queryKey: ['exercise-records', athleteId] })
-      void queryClient.invalidateQueries({ queryKey: ['last-performance', athleteId] })
-      void queryClient.invalidateQueries({ queryKey: ['workouts-range', athleteId] })
-      void queryClient.invalidateQueries({ queryKey: ['plan-facts'] })
-      void queryClient.invalidateQueries({ queryKey: ['plan-next-slot'] })
-      void queryClient.invalidateQueries({ queryKey: ['exercise-sessions', athleteId] })
-      void queryClient.invalidateQueries({ queryKey: ['achievements', athleteId] })
-      void queryClient.invalidateQueries({ queryKey: ['streak', athleteId] })
-    },
-  })
+  // Bound to this workout, so the screen keeps calling `finish.mutate({ title })`.
+  const finishWrite = useMutation<FinishResult, Error, WriteVariables['finish']>(write('finish'))
+  const finish = {
+    mutate: (vars: { title: string }, options?: Parameters<typeof finishWrite.mutate>[1]) =>
+      finishWrite.mutate({ workoutId, ...vars }, options),
+    isPending: finishWrite.isPending,
+  }
 
   const discard = useMutation({
     scope,
-    retry: retryNetwork,
+    retry: (failures: number, error: unknown) => retryWrite(failures, error) && failures < 3,
     onError: () => notifyError?.(),
     mutationFn: async () => {
       const athleteId = current()?.athleteId
