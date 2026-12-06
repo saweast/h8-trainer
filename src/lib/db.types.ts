@@ -2290,11 +2290,24 @@ export type Database = {
         Args: { p_athlete: string; p_program: string }
         Returns: string
       }
+      planned_exercises: {
+        Args: { p_workout: string }
+        Returns: {
+          exercise_id: string
+        }[]
+      }
       request_client_link: {
         Args: { p_athlete: string; p_email: string }
         Returns: string
       }
       request_trainer: { Args: { p_message?: string }; Returns: string }
+      restore_planned_exercises: {
+        Args: { p_workout: string }
+        Returns: {
+          added: number
+          workout_id: string
+        }[]
+      }
       resume_workout: {
         Args: { p_workout: string }
         Returns: {

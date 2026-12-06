@@ -37,3 +37,8 @@ export function reopenErrorKind(error: unknown): 'busy' | 'tooLate' | 'forbidden
   if (code === '42501') return 'forbidden'
   return 'other'
 }
+
+/** Exercises of the template (plan day) that some of these workouts lack, in its order, each once. */
+export function missingPlanned(planned: string[], workouts: { exercises: { exerciseId: string }[] }[]): string[] {
+  return [...new Set(planned)].filter((id) => workouts.some((w) => !w.exercises.some((e) => e.exerciseId === id)))
+}

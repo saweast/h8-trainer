@@ -61,6 +61,7 @@ import { SupersetCard } from './SupersetCard'
 import { useRestTimer } from './useRestTimer'
 import { useFlushOnLeave } from './useFlushOnLeave'
 import { useNow } from './useNow'
+import { RestorePlanned } from './RestorePlanned'
 import { useReopen } from './useReopen'
 import { useWakeLock } from './useWakeLock'
 
@@ -344,6 +345,7 @@ function ActiveGroup({ groupId, entries }: { groupId: string; entries: Entry[] }
         className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-3"
         style={{ paddingBottom: rest.running || rest.justFinished ? '9rem' : '2rem' }}
       >
+        {open.length ? <RestorePlanned workout={open[0].workout} workouts={open.map((e) => e.workout)} /> : null}
         {rows.length === 0 ? (
           <EmptyState icon={Dumbbell} title={t('workout.emptyTitle')} body={t('group.emptyBody')}>
             <div className="flex flex-col gap-2">

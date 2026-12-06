@@ -762,7 +762,16 @@
     "editSets": "Fix sets",
     "editDone": "Done",
     "editHint": "Fix a weight or reps, or delete a set that shouldn’t be there — the workout stays finished.",
-    "editLastSet": "That’s the last set. To remove everything, delete the workout."
+    "editLastSet": "That’s the last set. To remove everything, delete the workout.",
+    "restorePlannedTemplate": "Bring back exercises from the template?",
+    "restorePlannedPlan": "Bring back exercises from the plan?",
+    "restorePlannedBody": "{{names}} — added at the end, with sets as at the start.",
+    "restorePlannedLabel": "Exercises not done",
+    "restorePlannedAction": "Bring back",
+    "restorePlannedDismiss": "Not now",
+    "restoredPlanned": "The exercises are back at the end of the workout",
+    "restorePlannedOffline": "Bringing exercises back needs a connection.",
+    "restorePlannedError": "Couldn’t bring the exercises back. Try again."
   },
   "picker": {
     "title": "Add exercise",

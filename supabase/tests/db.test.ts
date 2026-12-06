@@ -144,8 +144,10 @@ describe('hardening', () => {
       'my_link_requests',
       'next_plan_slot',
       'next_program_template',
+      'planned_exercises',
       'request_client_link',
       'request_trainer',
+      'restore_planned_exercises',
       'resume_workout',
       'save_plan',
       'save_program',
@@ -4063,5 +4065,186 @@ describe('continuing a finished workout', () => {
     ])
     // Still the same finished workout: not reopened, not touched as live, no break counted.
     expect(await state(id)).toEqual(before)
+  })
+})
+
+describe('restoring planned exercises after continuing', () => {
+  let me: { userId: string; athleteId: string }
+  let squatId: string
+  let deadliftId: string
+  let template: string
+
+  /** Workout exercises in order: exercise, position, superset, planned sets (weight × reps). */
+  const contents = (workoutId: string) =>
+    rows<{ exercise_id: string; position: number; superset: number | null; sets: string | null }>(
+      db,
+      `select we.exercise_id, we.position, we.superset,
+              string_agg(s.weight_kg::float || '×' || s.reps || case when s.is_drop then 'd' else '' end, ' ' order by s.position) as sets
+       from public.workout_exercises we left join public.sets s on s.workout_exercise_id = we.id
+       where we.workout_id = $1 group by we.id order by we.position`,
+      [workoutId],
+    )
+  /** Marks the sets of this exercise done in the workout. */
+  const doExercise = (by: string, workoutId: string, exerciseId: string) =>
+    asUser(by, (tx) =>
+      tx.query(
+        `update public.sets set completed_at = now()
+         where workout_exercise_id in (select id from public.workout_exercises where workout_id = $1 and exercise_id = $2)`,
+        [workoutId, exerciseId],
+      ),
+    )
+  const planned = (by: string, workoutId: string) =>
+    asUser(by, async (tx) => (await rows<{ exercise_id: string }>(tx, `select * from public.planned_exercises($1)`, [workoutId])).map((r) => r.exercise_id))
+  const restore = (by: string, workoutId: string) =>
+    asUser(by, (tx) => rows<{ workout_id: string; added: number }>(tx, `select * from public.restore_planned_exercises($1)`, [workoutId]))
+
+  beforeAll(async () => {
+    me = await createUser('Restorer')
+    // The trainer's template: readable by their clients.
+    await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [trainer.userId, me.athleteId])
+    squatId = (await rows<{ id: string }>(db, `select id from public.exercises where slug = 'back_squat'`))[0].id
+    deadliftId = (await rows<{ id: string }>(db, `select id from public.exercises where slug = 'deadlift'`))[0].id
+    await db.query(`update public.profiles set can_be_trainer = true, is_trainer = true where id = $1`, [trainer.userId])
+    template = await asUser(trainer.userId, async (tx) => {
+      const [r] = await rows<{ id: string }>(tx, `select public.save_template(null, 'Ноги', null, $1::jsonb) as id`, [
+        JSON.stringify([
+          { exercise_id: benchId, target_sets: 2, target_reps_max: 8, target_weight_kg: 60 },
+          { exercise_id: squatId, target_sets: 3, target_reps_max: 5, target_weight_kg: 100, superset: 1 },
+          { exercise_id: deadliftId, target_sets: 1, target_reps_max: 3, target_weight_kg: 140, superset: 1 },
+        ]),
+      ])
+      return r.id
+    })
+  })
+
+  it("gives back the template's exercises that weren't done, prefilled as at the start", async () => {
+    const id = await asUser(me.userId, async (tx) => {
+      // Last time's squats: they set the weights, drop included.
+      const [old] = await rows<{ id: string }>(tx, `insert into public.workouts (athlete_id, started_at) values ($1, now() - interval '3 days') returning id`, [me.athleteId])
+      const [we] = await rows<{ id: string }>(tx, `insert into public.workout_exercises (workout_id, exercise_id, position) values ($1, $2, 0) returning id`, [old.id, squatId])
+      await tx.query(
+        `insert into public.sets (workout_exercise_id, position, weight_kg, reps, is_drop, completed_at)
+         values ($1, 1, 110, 5, false, now()), ($1, 2, 90, 6, true, now())`,
+        [we.id],
+      )
+      await tx.query(`update public.workouts set finished_at = now() - interval '3 days' + interval '1 hour' where id = $1`, [old.id])
+      return (await rows<{ id: string }>(tx, `select public.start_workout_from_template($1, $2) as id`, [me.athleteId, template]))[0].id
+    })
+    const atStart = await contents(id)
+    await doExercise(me.userId, id, benchId)
+    await asUser(me.userId, (tx) => tx.query(`select * from public.finish_workout($1)`, [id]))
+    expect((await contents(id)).map((e) => e.exercise_id)).toEqual([benchId])
+
+    // Nothing to restore into a finished workout.
+    await expect(restore(me.userId, id)).rejects.toThrow(/finished/)
+    await asUser(me.userId, (tx) => tx.query(`select * from public.resume_workout($1)`, [id]))
+    expect(await planned(me.userId, id)).toEqual([benchId, squatId, deadliftId])
+
+    expect(await restore(me.userId, id)).toEqual([{ workout_id: id, added: 2 }])
+    const after = await contents(id)
+    // At the end, after what's there; the superset kept together, sets as they were at the start.
+    expect(after.map((e) => [e.exercise_id, e.position])).toEqual([
+      [benchId, 0],
+      [squatId, 1],
+      [deadliftId, 2],
+    ])
+    expect(after[1].superset).not.toBeNull()
+    expect(after[2].superset).toBe(after[1].superset)
+    expect(after.slice(1).map((e) => e.sets)).toEqual(atStart.slice(1).map((e) => e.sets))
+    expect(after[1].sets).toBe('110×5 90×6d 110×5 110×5')
+
+    // A second tap adds nothing; strangers find no workout.
+    expect(await restore(me.userId, id)).toEqual([{ workout_id: id, added: 0 }])
+    expect(await contents(id)).toHaveLength(3)
+    await expect(restore(bohdan.userId, id)).rejects.toThrow(/not found/)
+    await asUser(me.userId, (tx) => tx.query(`select * from public.finish_workout($1)`, [id]))
+  })
+
+  it('splits a superset whose partner stayed, and gives nothing to a workout started empty', async () => {
+    const id = await asUser(me.userId, async (tx) =>
+      (await rows<{ id: string }>(tx, `select public.start_workout_from_template($1, $2) as id`, [me.athleteId, template]))[0].id,
+    )
+    await doExercise(me.userId, id, squatId)
+    await asUser(me.userId, (tx) => tx.query(`select * from public.finish_workout($1)`, [id]))
+    await asUser(me.userId, (tx) => tx.query(`select * from public.resume_workout($1)`, [id]))
+    await restore(me.userId, id)
+    const after = await contents(id)
+    expect(after.map((e) => [e.exercise_id, e.superset])).toEqual([
+      [squatId, 1],
+      [benchId, null],
+      [deadliftId, null],
+    ])
+    await asUser(me.userId, (tx) => tx.query(`select * from public.finish_workout($1)`, [id]))
+
+    const empty = await asUser(me.userId, async (tx) => {
+      const [w] = await rows<{ id: string }>(tx, `insert into public.workouts (athlete_id) values ($1) returning id`, [me.athleteId])
+      return w.id
+    })
+    expect(await planned(me.userId, empty)).toEqual([])
+    expect(await restore(me.userId, empty)).toEqual([{ workout_id: empty, added: 0 }])
+    await db.query(`delete from public.workouts where id = $1`, [empty])
+  })
+
+  it("gives back a plan day's rows with the week's sets", async () => {
+    const ids = { day: crypto.randomUUID(), squat: crypto.randomUUID(), bench: crypto.randomUUID() }
+    const plan = await asUser(me.userId, async (tx) => {
+      const [r] = await rows<{ id: string }>(tx, `select public.save_plan(null, $1, 'Сила', null, 2, $2::jsonb) as id`, [
+        me.athleteId,
+        JSON.stringify([
+          {
+            id: ids.day,
+            name: 'День 1',
+            rows: [
+              { id: ids.bench, exercise_id: benchId, cells: [{ week: 2, sets: [{ w: 62.5, r: 5 }] }] },
+              { id: ids.squat, exercise_id: squatId, cells: [{ week: 2, sets: [{ w: 40, r: 5, warmup: true }, { w: 105, r: 3 }] }] },
+            ],
+          },
+        ]),
+      ])
+      return r.id
+    })
+    const id = await asUser(me.userId, async (tx) =>
+      (await rows<{ id: string }>(tx, `select public.start_workout_from_plan($1, 2, $2) as id`, [plan, ids.day]))[0].id,
+    )
+    await doExercise(me.userId, id, benchId)
+    await asUser(me.userId, (tx) => tx.query(`select * from public.finish_workout($1)`, [id]))
+    await asUser(me.userId, (tx) => tx.query(`select * from public.resume_workout($1)`, [id]))
+    expect(await planned(me.userId, id)).toEqual([benchId, squatId])
+    expect(await restore(me.userId, id)).toEqual([{ workout_id: id, added: 1 }])
+    const after = await contents(id)
+    expect(after.map((e) => [e.exercise_id, e.sets])).toEqual([
+      [benchId, '62.5×5'],
+      [squatId, '40×5 105×3'],
+    ])
+    const [row] = await rows(db, `select plan_row_id from public.workout_exercises where workout_id = $1 and exercise_id = $2`, [id, squatId])
+    expect(row).toEqual({ plan_row_id: ids.squat })
+    await asUser(me.userId, (tx) => tx.query(`select * from public.finish_workout($1)`, [id]))
+  })
+
+  it('gives each client of a split session what they lack, at shared positions; only its trainer', async () => {
+    const a = await createUser('Restoreclienta')
+    const b = await createUser('Restoreclientb')
+    for (const c of [a, b]) {
+      await db.query(`insert into public.trainer_athletes (trainer_id, athlete_id) values ($1, $2)`, [trainer.userId, c.athleteId])
+    }
+    const groupId = await asUser(trainer.userId, async (tx) =>
+      (await rows<{ id: string }>(tx, `select public.start_group_workout($1::uuid[], null, $2) as id`, [[a.athleteId, b.athleteId], template]))[0].id,
+    )
+    const part = async (c: { athleteId: string }) =>
+      (await rows<{ id: string }>(db, `select id from public.workouts where group_id = $1 and athlete_id = $2`, [groupId, c.athleteId]))[0].id
+    const [wa, wb] = [await part(a), await part(b)]
+    await doExercise(trainer.userId, wa, benchId)
+    await doExercise(trainer.userId, wb, squatId)
+    await doExercise(trainer.userId, wb, deadliftId)
+    await asUser(trainer.userId, (tx) => tx.query(`select * from public.finish_group_workout($1)`, [groupId]))
+    await asUser(trainer.userId, (tx) => tx.query(`select * from public.resume_workout($1)`, [wa]))
+
+    await expect(restore(a.userId, wa)).rejects.toThrow(/only the trainer/)
+    const result = await restore(trainer.userId, wb)
+    expect(Object.fromEntries(result.map((r) => [r.workout_id, r.added]))).toEqual({ [wa]: 2, [wb]: 1 })
+    const pos = async (w: string) => Object.fromEntries((await contents(w)).map((e) => [e.exercise_id, e.position]))
+    // Rows line up: the same exercise at the same position for both, after everything there was.
+    expect(await pos(wa)).toEqual({ [benchId]: 0, [squatId]: 4, [deadliftId]: 5 })
+    expect(await pos(wb)).toEqual({ [squatId]: 1, [deadliftId]: 2, [benchId]: 3 })
   })
 })

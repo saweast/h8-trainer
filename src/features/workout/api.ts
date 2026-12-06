@@ -366,6 +366,52 @@ export function useReopenWorkout(callbacks: { onSuccess?: () => void; onError?: 
   })
 }
 
+/** The exercises of the template or plan day a workout was started from, in order (none: started empty). */
+export function usePlannedExercises(workoutId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['planned-exercises', workoutId],
+    enabled: Boolean(supabase) && enabled,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await supabase!.rpc('planned_exercises', { p_workout: workoutId })
+      if (error) throw error
+      return data.map((r) => r.exercise_id)
+    },
+  })
+}
+
+/**
+ * Brings back the exercises of the workout's template or plan day that it lacks (in a split
+ * session: for every client), at the end and prefilled as at the start. Queued edits go first, so
+ * the server sees the workout as the screen does. `workoutId`: the workout, or any client's part.
+ */
+export function useRestorePlanned() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ workoutId, workoutIds }: { workoutId: string; workoutIds: string[] }) => {
+      await waitForWrites(queryClient, workoutIds)
+      const { data, error } = await supabase!.rpc('restore_planned_exercises', { p_workout: workoutId })
+      if (error) throw error
+      await Promise.all(
+        data
+          .filter((r) => r.added > 0)
+          .map(async ({ workout_id: id }) => {
+            try {
+              const fresh = await fetchWorkout(id)
+              // The added exercises are on the server only: a sync started before can't drop them.
+              bumpLocalEdits(id)
+              queryClient.setQueryData(workoutKey(id), fresh)
+            } catch {
+              void queryClient.invalidateQueries({ queryKey: workoutKey(id) })
+            }
+          }),
+      )
+      return data.reduce((sum, r) => sum + r.added, 0)
+    },
+  })
+}
+
 // Editing a workout -------------------------------------------------------------------------
 // Every change updates the cached workout first (instant UI) and runs in one serial queue per
 // workout, so a set added and immediately edited reaches the server in order.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canReopen, clockStart, recorderOf, reopenErrorKind, REOPEN_WINDOW_MS } from './resume'
+import { canReopen, clockStart, missingPlanned, recorderOf, reopenErrorKind, REOPEN_WINDOW_MS } from './resume'
 
 const finishedAt = '2026-12-06T10:00:00Z'
 const at = (ms: number) => new Date(finishedAt).getTime() + ms
@@ -41,5 +41,15 @@ describe('continuing a finished workout', () => {
     expect(reopenErrorKind({ code: '42501' })).toBe('forbidden')
     expect(reopenErrorKind(new TypeError('Failed to fetch'))).toBe('other')
     expect(reopenErrorKind(null)).toBe('other')
+  })
+})
+
+describe('missingPlanned', () => {
+  it('lists what any of the workouts lacks, in the plan order, once', () => {
+    const a = { exercises: [{ exerciseId: 'bench' }] }
+    const b = { exercises: [{ exerciseId: 'bench' }, { exerciseId: 'squat' }] }
+    expect(missingPlanned(['bench', 'squat', 'row', 'bench'], [a, b])).toEqual(['squat', 'row'])
+    expect(missingPlanned(['bench'], [a, b])).toEqual([])
+    expect(missingPlanned([], [a])).toEqual([])
   })
 })

@@ -51,6 +51,7 @@ import {
 import { ElapsedClock } from './ElapsedClock'
 import { ExerciseCard } from './ExerciseCard'
 import { FinishDrawer } from './FinishDrawer'
+import { RestorePlanned } from './RestorePlanned'
 import { RestTimerBar } from './RestTimerBar'
 import { SupersetCard } from './SupersetCard'
 import { useRestTimer } from './useRestTimer'
@@ -279,6 +280,8 @@ export function ActiveWorkout({ workout }: { workout: Workout }) {
         className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-3"
         style={{ paddingBottom: rest.running || rest.justFinished ? '9rem' : '2rem' }}
       >
+        {/* A split session offers them on its own screen, for every client at once. */}
+        {liveView || workout.groupId ? null : <RestorePlanned workout={workout} workouts={[workout]} />}
         {workout.exercises.length === 0 ? (
           <EmptyState
             icon={Dumbbell}
