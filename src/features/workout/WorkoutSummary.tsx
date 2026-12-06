@@ -140,11 +140,16 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
     )
   }
 
-  // Done correcting (or left the screen): totals, records and history follow once the edits are saved.
+  // Done correcting (or left the screen): totals, records and history follow once the edits are
+  // saved, also on the trainer's client list and the leaderboards.
   useEffect(() => {
     if (!editing) return
     return () => {
-      void waitForWrites(queryClient, [workout.id]).then(() => invalidateAfterFinish(queryClient, workout.athleteId))
+      void waitForWrites(queryClient, [workout.id]).then(() => {
+        invalidateAfterFinish(queryClient, workout.athleteId)
+        void queryClient.invalidateQueries({ queryKey: ['trainer-clients'] })
+        void queryClient.invalidateQueries({ queryKey: ['leaderboard'] })
+      })
     }
   }, [editing, queryClient, workout.id, workout.athleteId])
 

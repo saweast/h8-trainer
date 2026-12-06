@@ -223,3 +223,51 @@ describe('workout summary: fixing sets', () => {
     expect(client.getQueryData<Workout>(workoutKey('w1'))?.exercises.flatMap((e) => e.sets.map((x) => x.id))).toEqual(['a1'])
   })
 })
+
+describe('workout summary: fixing sets, the details', () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage('uk')
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+  })
+  afterEach(cleanup)
+
+  it('takes an emptied weight back instead of saving 0 kg', async () => {
+    const { writes } = showCached(twoExercises())
+    startFixing()
+    const kg = screen.getAllByRole('textbox', { name: 'кг' }) as HTMLInputElement[]
+    fireEvent.change(kg[0], { target: { value: '' } })
+    // Not even after the pause that saves while typing.
+    await new Promise((r) => setTimeout(r, 1300))
+    fireEvent.blur(kg[0])
+    expect(kg[0].value).toBe('80')
+    expect(writes).toEqual([])
+    // 0 kg on purpose is typed as 0.
+    fireEvent.change(kg[0], { target: { value: '0' } })
+    fireEvent.blur(kg[0])
+    await waitFor(() => expect(writes).toEqual([{ kind: 'patchSet', vars: { workoutId: 'w1', setId: 'a1', patch: { weightKg: 0 } } }]))
+  })
+
+  it('saves what was typed when the screen goes away without leaving the field', async () => {
+    const { writes } = showCached(twoExercises())
+    startFixing()
+    const reps = screen.getAllByRole('textbox', { name: 'Повт' }) as HTMLInputElement[]
+    fireEvent.change(reps[1], { target: { value: '7' } })
+    cleanup() // the back gesture: no blur, the debounce timer gone
+    await waitFor(() => expect(writes).toEqual([{ kind: 'patchSet', vars: { workoutId: 'w1', setId: 'a2', patch: { reps: 7 } } }]))
+  })
+
+  it("refreshes the trainer's client list and the leaderboards once done", async () => {
+    const { client } = showCached(twoExercises())
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    startFixing()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Готово' })[0])
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+      expect(keys).toEqual(expect.arrayContaining(['recent-workouts', 'trainer-clients', 'leaderboard']))
+    })
+  })
+})

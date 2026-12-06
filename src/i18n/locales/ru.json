@@ -842,6 +842,7 @@
     "restorePlannedAction": "Вернуть",
     "restorePlannedDismiss": "Не надо",
     "restoredPlanned": "Упражнения вернулись в конец тренировки",
+    "restoredNothing": "Нечего возвращать: эти упражнения уже есть в тренировке.",
     "restorePlannedOffline": "Вернуть упражнения можно только с сетью.",
     "restorePlannedError": "Не удалось вернуть упражнения. Попробуй ещё раз."
   },

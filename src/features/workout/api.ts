@@ -394,18 +394,18 @@ export function useRestorePlanned() {
       const { data, error } = await supabase!.rpc('restore_planned_exercises', { p_workout: workoutId })
       if (error) throw error
       await Promise.all(
-        data
-          .filter((r) => r.added > 0)
-          .map(async ({ workout_id: id }) => {
-            try {
-              const fresh = await fetchWorkout(id)
-              // The added exercises are on the server only: a sync started before can't drop them.
-              bumpLocalEdits(id)
-              queryClient.setQueryData(workoutKey(id), fresh)
-            } catch {
-              void queryClient.invalidateQueries({ queryKey: workoutKey(id) })
-            }
-          }),
+        data.map(async ({ workout_id: id, added }) => {
+          // Nothing added: the server already had them; this copy is behind, so catch up.
+          if (added === 0) return queryClient.invalidateQueries({ queryKey: workoutKey(id) })
+          try {
+            const fresh = await fetchWorkout(id)
+            // The added exercises are on the server only: a sync started before can't drop them.
+            bumpLocalEdits(id)
+            queryClient.setQueryData(workoutKey(id), fresh)
+          } catch {
+            void queryClient.invalidateQueries({ queryKey: workoutKey(id) })
+          }
+        }),
       )
       return data.reduce((sum, r) => sum + r.added, 0)
     },

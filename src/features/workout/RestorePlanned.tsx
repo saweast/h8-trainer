@@ -37,7 +37,7 @@ export function RestorePlanned({ workout, workouts }: { workout: Workout; workou
   const { t } = useTranslation()
   const lang = currentLanguage()
   const { map: exercises } = useExerciseMap()
-  const continued = workout.resumedBy !== null && workout.finishedAt === null
+  const continued = Boolean(workout.resumedBy) && !workout.finishedAt
   const { data: planned } = usePlannedExercises(workout.id, continued)
   const restore = useRestorePlanned()
   const [dismissed, setDismissed] = useState(() => wasDismissed(workout.id))
@@ -59,7 +59,7 @@ export function RestorePlanned({ workout, workouts }: { workout: Workout; workou
     restore.mutate(
       { workoutId: workout.id, workoutIds: workouts.map((w) => w.id) },
       {
-        onSuccess: () => toast.success(t('workout.restoredPlanned')),
+        onSuccess: (added) => (added > 0 ? toast.success(t('workout.restoredPlanned')) : toast(t('workout.restoredNothing'))),
         onError: () => toast.error(t('workout.restorePlannedError')),
       },
     )
