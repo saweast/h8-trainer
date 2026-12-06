@@ -4030,4 +4030,38 @@ describe('continuing a finished workout', () => {
     const result = await asUser(trainer.userId, (tx) => rows(tx, `select * from public.finish_group_workout($1)`, [groupId]))
     expect(result.map((r) => r.completed_sets)).toEqual([1, 1])
   })
+
+  it('corrects the sets of a finished workout in place: the athlete and the trainer, not a stranger', async () => {
+    const id = await workout(client.athleteId, [true, true, true], { by: trainer.userId, membership: pkg })
+    await finish(id, trainer.userId)
+    await finishedAgo(id, '2 days')
+    await db.query(`update public.workouts set last_activity_at = finished_at where id = $1`, [id])
+    const before = await state(id)
+    expect(before).toMatchObject({ resumed_by: null, paused_s: 0, fresh: false })
+    const setIds = (
+      await rows<{ id: string }>(
+        db,
+        `select s.id from public.sets s join public.workout_exercises we on we.id = s.workout_exercise_id
+         where we.workout_id = $1 order by s.position`,
+        [id],
+      )
+    ).map((r) => r.id)
+
+    const edit = (by: string, sql: string, params: unknown[]) => asUser(by, (tx) => rows<{ id: string }>(tx, `${sql} returning id`, params))
+    expect(await edit(trainer.userId, `update public.sets set weight_kg = 62.5 where id = $1`, [setIds[0]])).toHaveLength(1)
+    expect(await edit(client.userId, `update public.sets set reps = 10, rpe = 10 where id = $1`, [setIds[1]])).toHaveLength(1)
+    expect(await edit(client.userId, `update public.sets set is_warmup = true where id = $1`, [setIds[2]])).toHaveLength(1)
+    expect(await edit(client.userId, `delete from public.sets where id = $1`, [setIds[2]])).toHaveLength(1)
+    const stranger = await createUser('Fixer')
+    expect(await edit(stranger.userId, `update public.sets set reps = 1 where id = $1`, [setIds[0]])).toEqual([])
+    expect(await edit(stranger.userId, `delete from public.sets where id = $1`, [setIds[1]])).toEqual([])
+
+    const sets = await rows(db, `select weight_kg::float as kg, reps, rpe::float as rpe, completed_at is not null as done from public.sets where id = any($1) order by position`, [setIds])
+    expect(sets).toEqual([
+      { kg: 62.5, reps: 8, rpe: null, done: true },
+      { kg: 60, reps: 10, rpe: 10, done: true },
+    ])
+    // Still the same finished workout: not reopened, not touched as live, no break counted.
+    expect(await state(id)).toEqual(before)
+  })
 })

@@ -758,7 +758,11 @@
     "reopenTooLate": "It's been over 3 hours since the finish — it can't be continued anymore.",
     "reopenForbidden": "A split session is continued by the trainer who ran it.",
     "reopenOffline": "You need a connection to continue a workout.",
-    "reopenError": "Couldn't continue the workout. Try again."
+    "reopenError": "Couldn't continue the workout. Try again.",
+    "editSets": "Fix sets",
+    "editDone": "Done",
+    "editHint": "Fix a weight or reps, or delete a set that shouldn’t be there — the workout stays finished.",
+    "editLastSet": "That’s the last set. To remove everything, delete the workout."
   },
   "picker": {
     "title": "Add exercise",

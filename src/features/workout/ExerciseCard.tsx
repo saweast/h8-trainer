@@ -211,6 +211,8 @@ interface SetsTableProps {
   lastTime: PreviousSet[]
   records: ExerciseRecords | null
   readOnly?: boolean
+  /** Correcting a finished workout: every set stays done; no new sets or drops. */
+  finished?: boolean
   nextSetId?: string | null
   /** In a superset the card adds whole rounds instead. */
   hideAddSet?: boolean
@@ -220,10 +222,10 @@ interface SetsTableProps {
   dropPct?: number
   onSetChange: (setId: string, patch: SetPatch) => void
   /** `dropNext`: a drop follows straight away, so no rest. */
-  onSetCompleted: (set: WorkoutSet, isPr: boolean, dropNext: boolean) => void
+  onSetCompleted?: (set: WorkoutSet, isPr: boolean, dropNext: boolean) => void
   onSetDelete: (setId: string) => void
-  onAddSet: () => void
-  onAddDrop: (afterSetId: string, weightKg: number) => void
+  onAddSet?: () => void
+  onAddDrop?: (afterSetId: string, weightKg: number) => void
 }
 
 /** Set rows (set · last time · kg · reps · done) with "add set" — one person's sets of an exercise. */
@@ -232,6 +234,7 @@ export function SetsTable({
   lastTime,
   records,
   readOnly = false,
+  finished = false,
   nextSetId = null,
   hideAddSet = false,
   weightStepKg = 2.5,
@@ -251,7 +254,7 @@ export function SetsTable({
     const end = chainEnd(sets, index)
     const { chain, step } = rows[end]
     const lastTimeKg = lastChains[chain]?.drops[step]?.weightKg
-    onAddDrop(sets[end].id, suggestDropWeight(sets[end].weightKg, weightStepKg, lastTimeKg, dropPct))
+    onAddDrop?.(sets[end].id, suggestDropWeight(sets[end].weightKg, weightStepKg, lastTimeKg, dropPct))
   }
 
   return (
@@ -278,21 +281,22 @@ export function SetsTable({
               isPr={isPr}
               isNext={set.id === nextSetId}
               readOnly={readOnly}
+              finished={finished}
               onChange={(patch) => onSetChange(set.id, patch)}
               onCompleted={(values) => {
                 // Check records with the values being saved, not the cached row.
                 const isNewPr = detectPrs({ ...values, isWarmup: set.isWarmup, isDrop: set.isDrop }, records).length > 0
                 const next = sets[i + 1]
-                onSetCompleted({ ...set, ...values }, isNewPr, Boolean(next?.isDrop && next.completedAt === null))
+                onSetCompleted?.({ ...set, ...values }, isNewPr, Boolean(next?.isDrop && next.completedAt === null))
               }}
               onDelete={() => onSetDelete(set.id)}
-              onAddDrop={set.isWarmup ? undefined : () => addDrop(i)}
+              onAddDrop={set.isWarmup || finished || !onAddDrop ? undefined : () => addDrop(i)}
             />
           )
         })}
       </div>
 
-      {readOnly || hideAddSet ? null : (
+      {readOnly || finished || hideAddSet || !onAddSet ? null : (
         <Button variant="ghost" size="touch" className="mt-2 w-full bg-secondary/50" onClick={onAddSet}>
           <Plus aria-hidden />
           {t('workout.addSet')}
