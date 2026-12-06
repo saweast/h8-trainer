@@ -1571,10 +1571,12 @@ export type Database = {
           last_activity_at: string
           membership_id: string | null
           notes: string | null
+          paused_s: number
           plan_day_id: string | null
           plan_id: string | null
           plan_week: number | null
           program_id: string | null
+          resumed_by: string | null
           started_at: string
           template_id: string | null
           title: string
@@ -1591,10 +1593,12 @@ export type Database = {
           last_activity_at?: string
           membership_id?: string | null
           notes?: string | null
+          paused_s?: number
           plan_day_id?: string | null
           plan_id?: string | null
           plan_week?: number | null
           program_id?: string | null
+          resumed_by?: string | null
           started_at?: string
           template_id?: string | null
           title?: string
@@ -1610,10 +1614,12 @@ export type Database = {
           last_activity_at?: string
           membership_id?: string | null
           notes?: string | null
+          paused_s?: number
           plan_day_id?: string | null
           plan_id?: string | null
           plan_week?: number | null
           program_id?: string | null
+          resumed_by?: string | null
           started_at?: string
           template_id?: string | null
           title?: string
@@ -1667,6 +1673,13 @@ export type Database = {
             columns: ["program_id"]
             isOneToOne: false
             referencedRelation: "programs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workouts_resumed_by_fkey"
+            columns: ["resumed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -1784,6 +1797,7 @@ export type Database = {
           finished_at: string | null
           id: string | null
           membership_id: string | null
+          paused_s: number | null
           set_count: number | null
           started_at: string | null
           template_id: string | null
@@ -1908,6 +1922,7 @@ export type Database = {
           finished_at: string
           id: string
           membership_id: string
+          paused_s: number
           set_count: number
           started_at: string
           title: string
@@ -1991,6 +2006,7 @@ export type Database = {
           group_id: string
           id: string
           last_activity_at: string
+          paused_s: number
           started_at: string
           title: string
           trainer_id: string
@@ -2112,6 +2128,7 @@ export type Database = {
           finished_at: string
           id: string
           is_group: boolean
+          paused_s: number
           set_count: number
           started_at: string
           title: string
@@ -2273,11 +2290,31 @@ export type Database = {
         Args: { p_athlete: string; p_program: string }
         Returns: string
       }
+      planned_exercises: {
+        Args: { p_workout: string }
+        Returns: {
+          exercise_id: string
+        }[]
+      }
       request_client_link: {
         Args: { p_athlete: string; p_email: string }
         Returns: string
       }
       request_trainer: { Args: { p_message?: string }; Returns: string }
+      restore_planned_exercises: {
+        Args: { p_workout: string }
+        Returns: {
+          added: number
+          workout_id: string
+        }[]
+      }
+      resume_workout: {
+        Args: { p_workout: string }
+        Returns: {
+          athlete_id: string
+          workout_id: string
+        }[]
+      }
       save_plan: {
         Args: {
           p_athlete: string

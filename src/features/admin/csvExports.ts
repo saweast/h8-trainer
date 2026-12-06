@@ -52,7 +52,7 @@ export function workoutsCsv(workouts: AdminExportWorkout[], t: T): string {
     workouts.map((w) => [
       w.day,
       format(new Date(w.startedAt), 'HH:mm'),
-      minutesBetween(w.startedAt, w.finishedAt),
+      minutesBetween(w.startedAt, w.finishedAt, w.pausedS),
       w.athleteName,
       w.athleteHasAccount,
       w.trainerName,

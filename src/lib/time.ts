@@ -13,8 +13,11 @@ export function secondsUntil(endsAt: number, now: number): number {
   return Math.max(0, Math.ceil((endsAt - now) / 1000))
 }
 
-/** Duration between two ISO timestamps in whole minutes (at least 1 once started). */
-export function minutesBetween(startIso: string, endIso: string): number {
-  const ms = new Date(endIso).getTime() - new Date(startIso).getTime()
+/**
+ * Duration between two ISO timestamps in whole minutes (at least 1 once started), without
+ * `pausedS`: the break of a workout that was finished and then continued.
+ */
+export function minutesBetween(startIso: string, endIso: string, pausedS = 0): number {
+  const ms = new Date(endIso).getTime() - new Date(startIso).getTime() - pausedS * 1000
   return Math.max(1, Math.round(ms / 60_000))
 }

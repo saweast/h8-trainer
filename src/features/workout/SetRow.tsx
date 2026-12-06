@@ -30,6 +30,8 @@ interface SetRowProps {
   /** The set to do next in a superset round: highlighted, and scrolled to. */
   isNext?: boolean
   readOnly?: boolean
+  /** A set of a finished workout being corrected: it stays done (no done toggle). */
+  finished?: boolean
   onChange: (patch: SetPatch) => void
   /** Called with the values just saved, so the caller can check records and start rest. */
   onCompleted: (values: { weightKg: number; reps: number }) => void
@@ -56,6 +58,7 @@ export function SetRow({
   isPr,
   isNext = false,
   readOnly = false,
+  finished = false,
   onChange,
   onCompleted,
   onDelete,
@@ -78,12 +81,15 @@ export function SetRow({
     reps: reps.trim() === '' ? 0 : Number.parseInt(reps, 10),
   })
 
-  const commit = () => {
+  const commit = (leaving = false) => {
     const p = parsed()
     const patch: SetPatch = {}
     if (p.weightKg !== null && p.weightKg !== set.weightKg) patch.weightKg = p.weightKg
-    if (Number.isFinite(p.reps) && p.reps !== set.reps) patch.reps = p.reps
+    // A set of a finished workout is done, so it keeps some reps: an emptied field goes back.
+    const repsOk = Number.isFinite(p.reps) && (!finished || p.reps > 0)
+    if (repsOk && p.reps !== set.reps) patch.reps = p.reps
     if (Object.keys(patch).length) onChange(patch)
+    if (leaving && !repsOk && finished) setRepsDraft(null)
   }
 
   // Save while typing too (after a short pause), not only on blur: a closed tab or a locked phone
@@ -179,7 +185,7 @@ export function SetRow({
         readOnly={readOnly}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setWeightDraft(e.target.value)}
-        onBlur={commit}
+        onBlur={() => commit(true)}
         className={inputClass}
       />
       <input
@@ -192,26 +198,33 @@ export function SetRow({
         readOnly={readOnly}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setRepsDraft(e.target.value.replace(/\D/g, '').slice(0, 3))}
-        onBlur={commit}
+        onBlur={() => commit(true)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
         className={inputClass}
       />
 
-      <button
-        type="button"
-        onClick={toggleDone}
-        disabled={readOnly}
-        aria-pressed={done}
-        aria-label={done ? t('workout.uncomplete') : t('workout.complete')}
-        className={cn(
-          'flex size-11 items-center justify-center rounded-full transition-colors',
-          done ? 'bg-primary text-primary-foreground' : 'border-2 border-border text-muted-foreground hover:border-ring',
-        )}
-      >
-        <Check className="size-5" aria-hidden />
-      </button>
+      {finished ? (
+        // Correcting a finished workout: done stays done (delete a set instead), so no toggle.
+        <span className="flex size-11 items-center justify-center rounded-full bg-primary/80 text-primary-foreground" aria-hidden>
+          <Check className="size-5" />
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={toggleDone}
+          disabled={readOnly}
+          aria-pressed={done}
+          aria-label={done ? t('workout.uncomplete') : t('workout.complete')}
+          className={cn(
+            'flex size-11 items-center justify-center rounded-full transition-colors',
+            done ? 'bg-primary text-primary-foreground' : 'border-2 border-border text-muted-foreground hover:border-ring',
+          )}
+        >
+          <Check className="size-5" aria-hidden />
+        </button>
+      )}
     </div>
   )
 }

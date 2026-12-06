@@ -44,7 +44,7 @@ export function AdminWorkoutPage() {
   const done = workout.exercises.flatMap((e) => e.sets.filter((s) => s.completed && !s.isWarmup))
   const volume = done.reduce((sum, s) => sum + s.weightKg * s.reps, 0)
   const setCount = done.filter((s) => !s.isDrop).length // a drop chain is one set
-  const minutes = workout.finishedAt ? minutesBetween(workout.startedAt, workout.finishedAt) : 0
+  const minutes = workout.finishedAt ? minutesBetween(workout.startedAt, workout.finishedAt, workout.pausedS) : 0
   const date = format(new Date(workout.startedAt), lang === 'en' ? 'EEEE, MMMM d · HH:mm' : 'EEEE, d MMMM · HH:mm', {
     locale: dateLocale(lang),
   })

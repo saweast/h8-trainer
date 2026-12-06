@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/features/auth/authContext'
+import { recorderOf } from '@/lib/resume'
 import { useActiveWorkout, useRecentWorkouts, type ActiveWorkoutInfo } from './api'
 import { ElapsedClock } from './ElapsedClock'
 import { StartWorkoutDrawer } from './StartWorkoutDrawer'
@@ -23,13 +24,14 @@ export function StartOrResume({ athleteId }: { athleteId: string | undefined }) 
 export function ResumeCard({ active }: { active: ActiveWorkoutInfo }) {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const byOther = Boolean(user && active.createdBy && active.createdBy !== user.id)
+  const recorder = recorderOf(active)
+  const byOther = Boolean(user && recorder && recorder !== user.id)
 
   return (
     <div className="rounded-2xl border-[1.5px] border-primary bg-lime-muted p-4">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-lime-text dark:text-lime">{t('workout.inProgress')}</p>
-        <ElapsedClock since={active.startedAt} className="tabular text-sm font-medium" />
+        <ElapsedClock since={active.startedAt} pausedS={active.pausedS} className="tabular text-sm font-medium" />
       </div>
       {active.title ? <p className="mt-0.5 text-xs text-muted-foreground">{active.title}</p> : null}
       <Button asChild size="xl" className="mt-3 w-full">

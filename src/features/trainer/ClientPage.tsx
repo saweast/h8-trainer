@@ -188,7 +188,7 @@ export function ClientPage() {
             <span>{t('trainer.lastSession')}</span>
             <span className="tabular">
               {format(new Date(last.startedAt), 'd MMM', { locale: dateLocale(lang) })}
-              {last.finishedAt ? ` · ${t('workout.minutes', { count: minutesBetween(last.startedAt, last.finishedAt) })}` : ''}
+              {last.finishedAt ? ` · ${t('workout.minutes', { count: minutesBetween(last.startedAt, last.finishedAt, last.pausedS) })}` : ''}
             </span>
           </span>
           <span className="mt-1 flex items-center justify-between gap-2">

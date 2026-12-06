@@ -29,7 +29,7 @@ export function GroupEntry({ canStart }: { canStart: boolean }) {
         <div key={g.groupId} className="rounded-2xl border-[1.5px] border-primary bg-lime-muted p-4">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-lime-text dark:text-lime">{t('group.inProgress')}</p>
-            <ElapsedClock since={g.startedAt} className="tabular text-sm font-medium" />
+            <ElapsedClock since={g.startedAt} pausedS={g.pausedS} className="tabular text-sm font-medium" />
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">{g.names.join(', ')}</p>
           <Button asChild size="xl" className="mt-3 w-full">
