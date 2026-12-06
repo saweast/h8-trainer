@@ -26,7 +26,11 @@ registerWorkoutWrites(queryClient)
 // order, once the network is back.
 
 const STORAGE_KEY = 'h8.query-cache'
-/** Bump when the shape of cached data changes, so an old copy is dropped instead of misread. */
+/**
+ * Bump when the shape of cached data changes, so an old copy is dropped instead of misread. That
+ * drops the queued workout writes too; for fields that were only added, fill them in instead
+ * (upgradeCachedData below).
+ */
 const BUSTER = 'v1'
 
 const isWorkoutWrite = (m: Mutation) => m.options.mutationKey?.[0] === 'workout-write'
@@ -46,6 +50,29 @@ export function markPaused(client: PersistedClient): PersistedClient {
   return client
 }
 
+// Cached data whose rows are workouts (or lists of them): their fields added since v1.
+const WORKOUT_DATA = new Set(['workout', 'active-workout', 'recent-workouts', 'workouts-range', 'active-workout-groups'])
+
+/**
+ * A copy saved by an older version reads like a fresh one until the refetch: workouts get the
+ * fields added with continuing a finished workout (no break, never continued).
+ */
+export function upgradeCachedData(client: PersistedClient): PersistedClient {
+  const fill = (row: unknown) => {
+    if (!row || typeof row !== 'object' || !('startedAt' in row)) return
+    const r = row as Record<string, unknown>
+    r.pausedS ??= 0
+    if ('createdBy' in r) r.resumedBy ??= null
+  }
+  for (const q of client.clientState.queries) {
+    if (!WORKOUT_DATA.has(String(q.queryKey[0]))) continue
+    const data = q.state.data
+    if (Array.isArray(data)) data.forEach(fill)
+    else fill(data)
+  }
+  return client
+}
+
 const storage = typeof window === 'undefined' ? undefined : safeLocalStorage()
 
 function safeLocalStorage(): Storage | undefined {
@@ -60,7 +87,7 @@ const persister = createSyncStoragePersister({
   storage,
   key: STORAGE_KEY,
   throttleTime: 300,
-  deserialize: (raw) => markPaused(JSON.parse(raw) as PersistedClient),
+  deserialize: (raw) => upgradeCachedData(markPaused(JSON.parse(raw) as PersistedClient)),
   // Storage full: drop the oldest cached query and try again (writes are never dropped).
   retry: removeOldestQuery,
 })

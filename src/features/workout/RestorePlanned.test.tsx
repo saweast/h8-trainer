@@ -67,7 +67,9 @@ describe('offering planned exercises back', () => {
     cleanup()
     state.mutate.mockClear()
     state.queried = []
+    toast.mockClear()
     toast.error.mockClear()
+    toast.success.mockClear()
     sessionStorage.clear()
     vi.restoreAllMocks()
   })
@@ -79,6 +81,21 @@ describe('offering planned exercises back', () => {
     expect(state.queried).not.toContain(true)
   })
 
+  it("doesn't ask for a live workout cached by an older version (no resumedBy yet)", () => {
+    state.planned = ['bench', 'squat']
+    show(workout({ resumedBy: undefined as unknown as null }))
+    expect(screen.queryByRole('button', { name: 'Повернути' })).not.toBeInTheDocument()
+  })
+
+  it('says so when the server had nothing to add', () => {
+    state.planned = ['bench', 'squat']
+    show(workout())
+    fireEvent.click(screen.getByRole('button', { name: 'Повернути' }))
+    state.mutate.mock.calls[0][1].onSuccess(0)
+    expect(toast).toHaveBeenCalledWith('Нічого повертати: ці вправи вже є в тренуванні.')
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it('offers the missing exercises of the template and brings them back on a tap', () => {
     state.planned = ['bench', 'squat', 'row']
     show(workout())
@@ -87,7 +104,7 @@ describe('offering planned exercises back', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Повернути' }))
     expect(state.mutate).toHaveBeenCalledWith({ workoutId: 'w1', workoutIds: ['w1'] }, expect.anything())
-    state.mutate.mock.calls[0][1].onSuccess()
+    state.mutate.mock.calls[0][1].onSuccess(2)
     expect(toast.success).toHaveBeenCalledWith('Вправи повернулися в кінець тренування')
   })
 

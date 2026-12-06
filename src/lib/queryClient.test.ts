@@ -2,7 +2,7 @@ import { dehydrate, hydrate, MutationObserver, onlineManager, QueryClient } from
 import type { PersistedClient } from '@tanstack/react-query-persist-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { retryWrite, writeKey } from '@/features/workout/writes'
-import { dehydrateOptions, markPaused } from './queryClient'
+import { dehydrateOptions, markPaused, upgradeCachedData } from './queryClient'
 
 afterEach(() => onlineManager.setOnline(true))
 
@@ -64,5 +64,36 @@ describe('offline workout writes', () => {
     expect(retryWrite(0, { code: '42501', message: 'permission denied' })).toBe(false)
     expect(retryWrite(1, { code: 'PGRST301', message: 'JWT expired' })).toBe(true)
     expect(retryWrite(3, { code: 'PGRST301', message: 'JWT expired' })).toBe(false)
+  })
+})
+
+describe('a copy saved by an older version', () => {
+  it('gets the fields added since, so it reads like fresh data', () => {
+    const query = (queryKey: unknown[], data: unknown) => ({ queryKey, queryHash: JSON.stringify(queryKey), state: { data } })
+    const old = {
+      timestamp: 0,
+      buster: 'v1',
+      clientState: {
+        mutations: [],
+        queries: [
+          query(['workout', 'w1'], { id: 'w1', startedAt: 'x', createdBy: 'me', exercises: [] }),
+          query(['active-workout', 'a1'], { id: 'w1', startedAt: 'x', createdBy: null }),
+          query(['active-workout', 'a2'], null),
+          query(['recent-workouts', 'a1', 5], [{ id: 'w0', startedAt: 'x', finishedAt: 'y' }]),
+          query(['active-workout-groups'], [{ groupId: 'g1', startedAt: 'x', names: [] }]),
+          query(['workout', 'w2'], { id: 'w2', startedAt: 'x', createdBy: 'me', pausedS: 600, resumedBy: 'me' }),
+          query(['templates'], [{ id: 't1', startedAt: 'x' }]),
+        ],
+      },
+    } as unknown as PersistedClient
+    const data = upgradeCachedData(old).clientState.queries.map((q) => q.state.data)
+    expect(data[0]).toMatchObject({ pausedS: 0, resumedBy: null })
+    expect(data[1]).toMatchObject({ pausedS: 0, resumedBy: null })
+    expect(data[2]).toBeNull()
+    expect(data[3]).toEqual([{ id: 'w0', startedAt: 'x', finishedAt: 'y', pausedS: 0 }])
+    expect(data[4]).toEqual([{ groupId: 'g1', startedAt: 'x', names: [], pausedS: 0 }])
+    // Already there: kept; other data: untouched.
+    expect(data[5]).toMatchObject({ pausedS: 600, resumedBy: 'me' })
+    expect(data[6]).toEqual([{ id: 't1', startedAt: 'x' }])
   })
 })

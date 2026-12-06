@@ -26,7 +26,7 @@ export function recorderOf(workout: { createdBy: string | null; resumedBy: strin
 
 /** When the workout's clock starts, so the break of a continued workout isn't counted. */
 export function clockStart(startedAt: string, pausedS: number): string {
-  return new Date(new Date(startedAt).getTime() + pausedS * 1000).toISOString()
+  return new Date(new Date(startedAt).getTime() + (pausedS || 0) * 1000).toISOString()
 }
 
 /** Error codes of resume_workout, for the message to show. */

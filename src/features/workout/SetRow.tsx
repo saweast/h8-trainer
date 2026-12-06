@@ -69,6 +69,8 @@ export function SetRow({
   const done = set.completedAt !== null
   const failure = !drop && !set.isWarmup && isToFailure(set)
   const repsRef = useRef<HTMLInputElement>(null)
+  // Typed since the last save (the drafts themselves stay after saving).
+  const unsaved = useRef(false)
 
   // What the user typed stays authoritative for this row; untouched fields show the stored value.
   const [weightDraft, setWeightDraft] = useState<string | null>(null)
@@ -82,14 +84,20 @@ export function SetRow({
   })
 
   const commit = (leaving = false) => {
+    unsaved.current = false
     const p = parsed()
     const patch: SetPatch = {}
-    if (p.weightKg !== null && p.weightKg !== set.weightKg) patch.weightKg = p.weightKg
-    // A set of a finished workout is done, so it keeps some reps: an emptied field goes back.
+    // Correcting a finished workout, an emptied field is one being retyped: it isn't saved as 0,
+    // and goes back once left (0 kg is typed as "0"). A done set keeps some reps.
+    const weightOk = p.weightKg !== null && (!finished || weight.trim() !== '')
     const repsOk = Number.isFinite(p.reps) && (!finished || p.reps > 0)
+    if (weightOk && p.weightKg !== set.weightKg) patch.weightKg = p.weightKg!
     if (repsOk && p.reps !== set.reps) patch.reps = p.reps
     if (Object.keys(patch).length) onChange(patch)
-    if (leaving && !repsOk && finished) setRepsDraft(null)
+    if (leaving && finished) {
+      if (!weightOk) setWeightDraft(null)
+      if (!repsOk) setRepsDraft(null)
+    }
   }
 
   // Save while typing too (after a short pause), not only on blur: a closed tab or a locked phone
@@ -100,6 +108,13 @@ export function SetRow({
     const timer = window.setTimeout(commitLater, 1200)
     return () => window.clearTimeout(timer)
   }, [weightDraft, repsDraft, readOnly])
+
+  // Leaving the correction of a finished workout (back gesture) removes the field without a blur:
+  // what was typed is saved all the same. Only what differs from the set is sent.
+  const commitOnLeave = useEffectEvent(() => {
+    if (finished && !readOnly && unsaved.current) commit()
+  })
+  useEffect(() => () => commitOnLeave(), [])
 
   const toggleDone = () => {
     if (done) {
@@ -184,7 +199,10 @@ export function SetRow({
         placeholder={last ? weightText(last.weightKg, lang) || '0' : '0'}
         readOnly={readOnly}
         onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setWeightDraft(e.target.value)}
+        onChange={(e) => {
+          unsaved.current = true
+          setWeightDraft(e.target.value)
+        }}
         onBlur={() => commit(true)}
         className={inputClass}
       />
@@ -197,7 +215,10 @@ export function SetRow({
         placeholder={last ? String(last.reps) : drop ? t('workout.dropMax') : '0'}
         readOnly={readOnly}
         onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setRepsDraft(e.target.value.replace(/\D/g, '').slice(0, 3))}
+        onChange={(e) => {
+          unsaved.current = true
+          setRepsDraft(e.target.value.replace(/\D/g, '').slice(0, 3))
+        }}
         onBlur={() => commit(true)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
