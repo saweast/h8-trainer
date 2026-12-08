@@ -14,6 +14,7 @@ import { useWorkoutsInRange } from '@/features/progress/api'
 import { useExerciseRecords } from '@/features/workout/api'
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
+import { features } from '@/lib/features'
 import { formatKg, formatVolume } from '@/lib/format'
 
 export function ProgressPage() {
@@ -44,12 +45,14 @@ export function ProgressPage() {
       <PageHeader
         title={t('progress.title')}
         action={
-          <Button asChild variant="secondary" size="touch">
-            <Link to="/leaderboard">
-              <Medal aria-hidden />
-              {t('leaderboard.title')}
-            </Link>
-          </Button>
+          features.leaderboard ? (
+            <Button asChild variant="secondary" size="touch">
+              <Link to="/leaderboard">
+                <Medal aria-hidden />
+                {t('leaderboard.title')}
+              </Link>
+            </Button>
+          ) : null
         }
       />
 

@@ -7,6 +7,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { ModeProvider } from '@/features/mode/ModeProvider'
+import { features } from '@/lib/features'
 import { persistOptions, queryClient } from '@/lib/queryClient'
 import { RouteFallback } from '@/components/common/RouteFallback'
 import { HomePage } from '@/pages/HomePage'
@@ -113,8 +114,8 @@ export default function App() {
                     <Route path="trainer" element={<TrainerClientsPage />} />
                     <Route path="trainer/clients/:athleteId" element={<ClientPage />} />
                     <Route path="body" element={<BodyPage />} />
-                    <Route path="achievements" element={<AchievementsPage />} />
-                    <Route path="leaderboard" element={<LeaderboardPage />} />
+                    {features.achievements ? <Route path="achievements" element={<AchievementsPage />} /> : null}
+                    {features.leaderboard ? <Route path="leaderboard" element={<LeaderboardPage />} /> : null}
                     <Route path="invite/:code" element={<InvitePage />} />
                     <Route path="admin" element={<RequireAdmin />}>
                       <Route index element={<AdminOverviewPage />} />

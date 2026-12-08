@@ -20,6 +20,7 @@ import { FavoriteButton } from '@/features/exercises/FavoriteButton'
 import { useIsMine } from '@/features/templates/api'
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
+import { features } from '@/lib/features'
 import { formatKg, formatVolume } from '@/lib/format'
 import { sessionStats } from '@/lib/sessionStats'
 import { useExerciseSessions } from './api'
@@ -150,7 +151,7 @@ export function ExerciseDetailPage() {
         <ExerciseGuideSection key={exercise.id} exercise={exercise} defaultOpen={rows.length === 0} />
       ) : null}
 
-      {exercise?.slug && !params.get('athlete') ? (
+      {features.leaderboard && exercise?.slug && !params.get('athlete') ? (
         <Link
           to={`/leaderboard?exercise=${exercise.id}`}
           className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary/50"

@@ -20,6 +20,7 @@ import { useMode } from '@/features/mode/modeContext'
 import { LeaderboardOptIn } from '@/features/leaderboard/LeaderboardOptIn'
 import { AboutMeCard } from '@/features/profile/AboutMeCard'
 import { availableLanguages, currentLanguage, LANGUAGE_LABELS, type Language } from '@/i18n'
+import { features } from '@/lib/features'
 
 type ThemeChoice = 'dark' | 'light' | 'system'
 
@@ -54,7 +55,7 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <AchievementsCard athleteId={athleteId} />
+      {features.achievements ? <AchievementsCard athleteId={athleteId} /> : null}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-medium text-muted-foreground">{t('profile.language')}</h2>
@@ -103,8 +104,9 @@ export function ProfilePage() {
         <TrainerRequestCard userId={user?.id} />
       )}
 
-      <AboutMeCard userId={user?.id} athleteId={athleteId} />
-      {isDemo ? null : <LeaderboardOptIn userId={user?.id} className="-mt-2" />}
+      {/* "About me" only feeds achievements and leaderboards: hidden while both are. */}
+      {features.achievements || features.leaderboard ? <AboutMeCard userId={user?.id} athleteId={athleteId} /> : null}
+      {features.leaderboard && !isDemo ? <LeaderboardOptIn userId={user?.id} className="-mt-2" /> : null}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-medium text-muted-foreground">{t('export.myData')}</h2>
