@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { KEEP_SCROLL } from '@/lib/keepScroll'
 import { useDeleteProgram, useIsMine, usePrograms, useSaveProgram, useTemplates, type ProgramSummary } from './api'
 
 interface Day {
@@ -68,7 +69,7 @@ function Editor({ program }: { program: ProgramSummary | undefined }) {
     try {
       const id = await save.mutateAsync({ id: program?.id ?? null, name, templateIds: days.map((d) => d.templateId) })
       toast.success(t('programs.saved'))
-      navigate(`/programs/${id}`, { replace: true })
+      navigate(`/programs/${id}`, { replace: true, state: KEEP_SCROLL })
     } catch {
       toast.error(t('templates.saveError'))
     }

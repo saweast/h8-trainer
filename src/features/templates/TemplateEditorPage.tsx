@@ -23,6 +23,7 @@ import { useExerciseMap, type Exercise } from '@/features/exercises/api'
 import { ExercisePicker } from '@/features/exercises/ExercisePicker'
 import { currentLanguage } from '@/i18n'
 import { formatKg } from '@/lib/format'
+import { KEEP_SCROLL } from '@/lib/keepScroll'
 import { formatSetSpec } from '@/lib/setSpec'
 import { joinNeighbour, leaveSuperset, loneSupersets, nextSupersetNumber, regroupAfterMove, supersetPlaces } from '@/lib/superset'
 import { cn } from '@/lib/utils'
@@ -165,12 +166,12 @@ function Editor({ template }: { template: Template | undefined }) {
     const id = await persist()
     if (!id) return
     toast.success(t('templates.saved'))
-    navigate(`/templates/${id}`, { replace: true })
+    navigate(`/templates/${id}`, { replace: true, state: KEEP_SCROLL })
   }
 
   const onDuplicate = async () => {
     const id = await persist(true)
-    if (id) navigate(`/templates/${id}`, { replace: true })
+    if (id) navigate(`/templates/${id}`, { replace: true, state: KEEP_SCROLL })
   }
 
   const onStart = async () => {

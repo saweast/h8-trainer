@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import { ThemeProvider } from 'next-themes'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
+import { ScrollToTop } from '@/components/layout/ScrollToTop'
 import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RequireAuth } from '@/features/auth/RequireAuth'
@@ -93,6 +94,7 @@ export default function App() {
         <AuthProvider>
           <ModeProvider>
             <BrowserRouter basename={basename}>
+              <ScrollToTop />
               <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
