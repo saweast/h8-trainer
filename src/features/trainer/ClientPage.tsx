@@ -50,6 +50,7 @@ import { WorkoutList } from '@/features/workout/WorkoutList'
 import { currentLanguage } from '@/i18n'
 import { currentMembership } from '@/lib/clients'
 import { dateLocale } from '@/lib/dates'
+import { features } from '@/lib/features'
 import { formatKg, formatVolume } from '@/lib/format'
 import { minutesBetween } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -232,7 +233,7 @@ export function ClientPage() {
           {recent?.length ? <WorkoutList workouts={recent} /> : <p className="py-6 text-center text-sm text-muted-foreground">{t('trainer.noWorkouts')}</p>}
         </TabsContent>
         <TabsContent value="progress" className="mt-3 flex flex-col gap-3">
-          <AchievementsCard athleteId={athleteId} forClient />
+          {features.achievements ? <AchievementsCard athleteId={athleteId} forClient /> : null}
           <ClientProgress athleteId={athleteId} />
         </TabsContent>
         <TabsContent value="plan" className="mt-3 flex flex-col gap-5">

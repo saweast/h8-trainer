@@ -23,6 +23,7 @@ import { useIsMine, useSaveTemplate, useTemplate } from '@/features/templates/ap
 import { currentLanguage } from '@/i18n'
 import { dateLocale } from '@/lib/dates'
 import { dropsAfter } from '@/lib/dropSets'
+import { features } from '@/lib/features'
 import { formatVolume } from '@/lib/format'
 import { detectPrs, type ExerciseRecords } from '@/lib/records'
 import { canReopen } from '@/lib/resume'
@@ -337,7 +338,7 @@ export function WorkoutSummary({ workout }: { workout: Workout }) {
         </>
       )}
 
-      {isOwnWorkout ? <UnlockDrawer athleteId={workout.athleteId} /> : null}
+      {features.achievements && isOwnWorkout ? <UnlockDrawer athleteId={workout.athleteId} /> : null}
 
       <Drawer open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DrawerContent className="mx-auto max-w-md">
