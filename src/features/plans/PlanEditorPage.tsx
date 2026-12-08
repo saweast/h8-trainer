@@ -40,6 +40,7 @@ import { ExercisePicker } from '@/features/exercises/ExercisePicker'
 import { useIsMine } from '@/features/templates/api'
 import { currentLanguage } from '@/i18n'
 import { formatVolume } from '@/lib/format'
+import { KEEP_SCROLL } from '@/lib/keepScroll'
 import {
   addWeek,
   copyWeek,
@@ -206,7 +207,7 @@ function Editor({ plan, athleteId }: { plan: Plan | undefined; athleteId: string
       await save.mutateAsync({ id: planId, athleteId, draft })
       setInitial(draft)
       toast.success(t('plan.saved'))
-      if (!saved) navigate(`/plans/${planId}`, { replace: true })
+      if (!saved) navigate(`/plans/${planId}`, { replace: true, state: KEEP_SCROLL })
     } catch {
       toast.error(t('templates.saveError'))
     }
