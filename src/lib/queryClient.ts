@@ -73,6 +73,37 @@ export function upgradeCachedData(client: PersistedClient): PersistedClient {
   return client
 }
 
+// Plain JSON turns a Map or a Set into {}, and several queries return one (exercise settings,
+// records, favorites, template usage, plan facts): restored like that, `settings?.get(...)`
+// threw "get is not a function". They are saved tagged and come back as they were.
+const TAG = '$h8'
+/** Copies saved before Maps and Sets were kept carry no format; bump if the encoding changes. */
+const FORMAT = 2
+type SavedCopy = PersistedClient & { format?: number }
+
+export function serializeCopy(client: PersistedClient): string {
+  return JSON.stringify({ ...client, format: FORMAT }, (_key, value: unknown) => {
+    if (value instanceof Map) return { [TAG]: 'Map', entries: [...value] }
+    if (value instanceof Set) return { [TAG]: 'Set', values: [...value] }
+    return value
+  })
+}
+
+export function deserializeCopy(raw: string): PersistedClient {
+  const client = JSON.parse(raw, (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || !(TAG in value)) return value
+    const tagged = value as { [TAG]: unknown; entries?: [unknown, unknown][]; values?: unknown[] }
+    if (tagged[TAG] === 'Map' && Array.isArray(tagged.entries)) return new Map(tagged.entries)
+    if (tagged[TAG] === 'Set' && Array.isArray(tagged.values)) return new Set(tagged.values)
+    return value
+  }) as SavedCopy
+  // An older copy has its Maps and Sets as {}: its cached reads are dropped (they refetch), the
+  // queued workout writes (plain objects) are kept.
+  if (client.format !== FORMAT && client.clientState) client.clientState.queries = []
+  delete client.format
+  return upgradeCachedData(markPaused(client))
+}
+
 const storage = typeof window === 'undefined' ? undefined : safeLocalStorage()
 
 function safeLocalStorage(): Storage | undefined {
@@ -87,7 +118,8 @@ const persister = createSyncStoragePersister({
   storage,
   key: STORAGE_KEY,
   throttleTime: 300,
-  deserialize: (raw) => upgradeCachedData(markPaused(JSON.parse(raw) as PersistedClient)),
+  serialize: serializeCopy,
+  deserialize: deserializeCopy,
   // Storage full: drop the oldest cached query and try again (writes are never dropped).
   retry: removeOldestQuery,
 })
@@ -112,7 +144,7 @@ export function saveOfflineCopyNow() {
       buster: BUSTER,
       clientState: dehydrate(queryClient, dehydrateOptions),
     }
-    storage.setItem(STORAGE_KEY, JSON.stringify(client))
+    storage.setItem(STORAGE_KEY, serializeCopy(client))
   } catch {
     // storage full or blocked: the throttled save retries with less data
   }

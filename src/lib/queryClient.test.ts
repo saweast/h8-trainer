@@ -2,7 +2,7 @@ import { dehydrate, hydrate, MutationObserver, onlineManager, QueryClient } from
 import type { PersistedClient } from '@tanstack/react-query-persist-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { retryWrite, writeKey } from '@/features/workout/writes'
-import { dehydrateOptions, markPaused, upgradeCachedData } from './queryClient'
+import { dehydrateOptions, deserializeCopy, markPaused, serializeCopy, upgradeCachedData } from './queryClient'
 
 afterEach(() => onlineManager.setOnline(true))
 
@@ -95,5 +95,41 @@ describe('a copy saved by an older version', () => {
     // Already there: kept; other data: untouched.
     expect(data[5]).toMatchObject({ pausedS: 600, resumedBy: 'me' })
     expect(data[6]).toEqual([{ id: 't1', startedAt: 'x' }])
+  })
+})
+
+describe('the saved copy', () => {
+  const saved = (client: QueryClient) => ({ timestamp: Date.now(), buster: 'v1', clientState: dehydrate(client, dehydrateOptions) })
+
+  it('keeps Maps and Sets, so a reload can still call .get and .has on them', () => {
+    const before = new QueryClient()
+    before.setQueryData(['exercise-settings', 'a1'], new Map([['e1', { restS: 90, setupNotes: null }]]))
+    before.setQueryData(['exercise-favorites', 'u1'], new Set(['e1', 'e2']))
+    before.setQueryData(['plan-facts', 'p1'], new Map([['r1:1', { sets: new Map([['s1', 3]]) }]]))
+
+    const after = new QueryClient()
+    hydrate(after, deserializeCopy(serializeCopy(saved(before))).clientState)
+
+    const settings = after.getQueryData<Map<string, { restS: number }>>(['exercise-settings', 'a1'])
+    expect(settings?.get('e1')?.restS).toBe(90)
+    expect(after.getQueryData<Set<string>>(['exercise-favorites', 'u1'])?.has('e2')).toBe(true)
+    const facts = after.getQueryData<Map<string, { sets: Map<string, number> }>>(['plan-facts', 'p1'])
+    expect(facts?.get('r1:1')?.sets.get('s1')).toBe(3)
+  })
+
+  it('saved by the version that lost Maps: cached reads are dropped, queued writes kept', () => {
+    onlineManager.setOnline(false)
+    const before = clientWith(vi.fn())
+    before.setQueryData(['exercise-settings', 'a1'], new Map([['e1', { restS: 90 }]]))
+    void new MutationObserver<void, Error, { n: number }>(before, { mutationKey: writeKey('insertSet'), scope: { id: 'workout:w1' } })
+      .mutate({ n: 1 })
+      .catch(() => {})
+
+    const restored = deserializeCopy(JSON.stringify(saved(before)))
+    expect(restored.clientState.queries).toEqual([])
+    expect(restored.clientState.mutations).toHaveLength(1)
+    expect(restored.clientState.mutations[0].state.isPaused).toBe(true)
+    expect(restored).not.toHaveProperty('format')
+    before.clear()
   })
 })
