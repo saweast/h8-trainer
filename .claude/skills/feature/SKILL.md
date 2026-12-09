@@ -63,7 +63,7 @@ contain `і ї є ґ`. Dates and numbers via `intlLocale()`, `src/lib/dates.ts`,
 ## 7. Check
 
 ```bash
-npm run lint && npm run typecheck && npm test && npm run build
+npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e
 ```
 
 Then `/verify-mobile` for anything visible. Then run the matching reviewers on the diff:

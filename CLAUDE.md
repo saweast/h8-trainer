@@ -8,7 +8,7 @@ before changing a feature.
 
 Stack: Vite 8, React 19, TypeScript 7, react-router 7, TanStack Query 5 (persisted offline),
 Supabase JS, i18next, Tailwind v4 + shadcn (`radix-nova`), vaul drawers, sonner toasts, recharts,
-dnd-kit. Tests: Vitest (jsdom) + PGlite for the database. Lint: oxlint.
+dnd-kit. Tests: Vitest (jsdom) + PGlite for the database, Playwright smoke tests at phone size. Lint: oxlint.
 
 ## Commands
 
@@ -18,6 +18,7 @@ dnd-kit. Tests: Vitest (jsdom) + PGlite for the database. Lint: oxlint.
 | `npm run lint` | oxlint |
 | `npm run typecheck` | `tsc -b` (app, vite config, scripts and DB tests) |
 | `npm test` | all Vitest suites, including `supabase/tests/db.test.ts` (every migration in PGlite) |
+| `npm run test:e2e` | Playwright smoke tests in `e2e/` at 375 × 812 in demo mode (starts its own dev server on port 5176; first run locally: `npx playwright install chromium`) |
 | `npm run build` | typecheck + Vite build + `404.html` copy + `dist/sw.js` |
 | `npm run gen:seed` | regenerate the catalog seed migration from `src/data/exercise-catalog.json` |
 | `npm run media -- --only=<slug>` | download and convert exercise photos |
@@ -25,7 +26,7 @@ dnd-kit. Tests: Vitest (jsdom) + PGlite for the database. Lint: oxlint.
 | `npm run db:push` | apply new migrations to the **production** database |
 | `npm run demo:*` | demo videos against a local Docker Supabase (see `/demo-video`) |
 
-Before every commit: `npm run lint && npm run typecheck && npm test && npm run build` (same as CI in
+Before every commit: `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e` (same as CI in
 `.github/workflows/deploy.yml`, minus the deploy).
 
 ## Layout
@@ -42,6 +43,8 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
 - `src/i18n/locales/{uk,en,ru}.json`: UI strings. `supabase/migrations/`: schema (see `supabase/CLAUDE.md`).
 - `sw/service-worker.js`: template for `dist/sw.js` (built by the `offlineShell` plugin in `vite.config.ts`).
 - `scripts/`: seed/media generators and the demo-video recorder.
+- `e2e/`: Playwright smoke tests (`playwright.config.ts`): phone viewport, demo mode, role/name locators,
+  UI strings read from the locale files through `t()` in `e2e/fixtures.ts`.
 
 ## Code conventions
 

@@ -1,10 +1,10 @@
-/// <reference types="vitest/config" />
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { configDefaults } from 'vitest/config'
 
 /**
  * Emits sw.js (sw/service-worker.js) with the list of this build's files, so the app opens in the
@@ -55,5 +55,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Playwright specs (npm run test:e2e) need a browser and a dev server, not jsdom.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })
