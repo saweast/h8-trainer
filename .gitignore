@@ -32,3 +32,11 @@ supabase/.branches
 
 # Demo recordings (scripts/demo): build, raw output, videos, guide
 /demo/
+
+# Playwright one-off runs
+playwright-report/
+test-results/
+
+# Personal Claude Code files (shared ones live in CLAUDE.md and .claude/)
+CLAUDE.local.md
+.claude/settings.local.json
