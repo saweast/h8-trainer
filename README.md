@@ -27,6 +27,7 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
 | `npm run dev` | dev-сервер |
 | `npm run build` | type-check + збірка в `dist/` (+ `404.html` для deep links на Pages) |
 | `npm test` | Vitest: утиліти + міграції й RLS у PGlite (Postgres у WASM, без Docker) |
+| `npm run test:e2e` | Playwright: smoke-тести з `e2e/` на екрані телефона (375 × 812) у демо-режимі, без Supabase; сам запускає dev-сервер на порту 5176. Перед першим запуском: `npx playwright install chromium` |
 | `npm run lint` | oxlint |
 | `npm run typecheck` | лише type-check (застосунок, скрипти й тести БД), без збірки |
 | `npm run gen:seed` | перегенерувати seed вправ із `src/data/exercise-catalog.json` |
