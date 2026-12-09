@@ -53,8 +53,8 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   `enabled: Boolean(supabase && id)` and call `supabase!`. Throw Supabase errors (`if (error) throw error`).
   Map snake_case rows to hand-written camelCase types; use `Tables<>` / `TablesInsert<>` from `db.types.ts`.
   Mutations invalidate in `onSuccess`; `toast.success/error(t(...))` from sonner. Model: `src/features/body/api.ts`.
-- Forms use `useState` + `onSubmit(e: FormEvent)` + validators from `src/lib/` (react-hook-form and zod are
-  installed but unused). A form inside a `<Drawer>` mounts only while open and is reset with `key`.
+- Forms use `useState` + `onSubmit(e: FormEvent)` + validators from `src/lib/`.
+  A form inside a `<Drawer>` mounts only while open and is reset with `key`.
 - State: React Query + contexts (`authContext`, `modeContext`). No global store.
 - localStorage keys start with `h8.` and go through `src/lib/storage.ts`.
 - Mobile first: `max-w-md` layouts, `dvh`, `env(safe-area-inset-*)`, `useKeyboardViewport`. Icon-only
