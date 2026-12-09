@@ -3,6 +3,7 @@ import enGuides from '@/data/exercise-guides/en.json'
 import ruGuides from '@/data/exercise-guides/ru.json'
 import ukGuides from '@/data/exercise-guides/uk.json'
 import i18n, { availableLanguages, currentLanguage, deviceHasRussian, intlLocale } from './index'
+import en from './locales/en.json'
 import ru from './locales/ru.json'
 import uk from './locales/uk.json'
 
@@ -40,6 +41,30 @@ describe('Russian locale', () => {
     expect(Object.keys(ruGuides).sort()).toEqual(Object.keys(ukGuides).sort())
     expect(Object.keys(ruGuides).sort()).toEqual(Object.keys(enGuides).sort())
     expect(JSON.stringify(ruGuides)).not.toMatch(/[іїєґ]/i)
+  })
+})
+
+describe('English locale', () => {
+  const PLURAL = /_(one|few|many|other)$/
+  const ukLeaves = leaves(uk as Tree)
+  const enLeaves = leaves(en as Tree)
+  /** Plural forms differ (English has no _few/_many), so compare keys without the suffix. */
+  const bases = (keys: Iterable<string>) => [...new Set([...keys].map((k) => k.replace(PLURAL, '')))].sort()
+
+  it('has the Ukrainian keys, with English plural forms', () => {
+    expect(bases(enLeaves.keys())).toEqual(bases(ukLeaves.keys()))
+    expect([...enLeaves.keys()].filter((k) => /_(few|many)$/.test(k))).toEqual([])
+    for (const key of ukLeaves.keys()) {
+      if (key.endsWith('_one')) expect(enLeaves.has(key) && enLeaves.has(key.replace(/_one$/, '_other')), key).toBe(true)
+    }
+  })
+
+  it('keeps the placeholders of every key', () => {
+    for (const [key, value] of ukLeaves) {
+      const english = enLeaves.get(key.replace(/_(few|many)$/, '_other'))
+      if (english !== undefined) expect(placeholders(english), key).toEqual(placeholders(value))
+    }
+    for (const [key, value] of enLeaves) expect(value.trim(), key).not.toBe('')
   })
 })
 

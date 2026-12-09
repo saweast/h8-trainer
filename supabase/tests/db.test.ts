@@ -2128,7 +2128,7 @@ describe('admin overview', () => {
   it('returns a row per day with active users over day, week and month', async () => {
     const { users_total: usersTotal } = await overview()
     await asUser(admin.userId, async (tx) => {
-      const series = await rows<Record<string, number | string | null>>(
+      const series = await rows<Record<string, number | string | Date | null>>(
         tx,
         `select * from public.admin_activity_series(7, 'UTC')`,
       )

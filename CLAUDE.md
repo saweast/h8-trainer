@@ -1,0 +1,116 @@
+# h8-trainer
+
+Workout logging PWA for athletes and their trainers, plus an admin area. Prod: https://h8-trainer.com
+(GitHub Pages, deployed from `main`). The browser talks to Supabase Postgres directly, so **RLS is the
+whole backend**. UI language: Ukrainian by default, English, and Russian (offered only on devices that
+list Russian). `README.md` (Ukrainian) holds the domain notes per feature: read the matching section
+before changing a feature.
+
+Stack: Vite 8, React 19, TypeScript 7, react-router 7, TanStack Query 5 (persisted offline),
+Supabase JS, i18next, Tailwind v4 + shadcn (`radix-nova`), vaul drawers, sonner toasts, recharts,
+dnd-kit. Tests: Vitest (jsdom) + PGlite for the database. Lint: oxlint.
+
+## Commands
+
+| Command | What |
+| --- | --- |
+| `npm run dev` | Vite dev server (no `.env.local` = in-app demo mode, `supabase` is `null`) |
+| `npm run lint` | oxlint |
+| `npm run typecheck` | `tsc -b` (app, vite config, scripts and DB tests) |
+| `npm test` | all Vitest suites, including `supabase/tests/db.test.ts` (every migration in PGlite) |
+| `npm run build` | typecheck + Vite build + `404.html` copy + `dist/sw.js` |
+| `npm run gen:seed` | regenerate the catalog seed migration from `src/data/exercise-catalog.json` |
+| `npm run media -- --only=<slug>` | download and convert exercise photos |
+| `npm run gen:types` | regenerate `src/lib/db.types.ts` from the **remote** schema |
+| `npm run db:push` | apply new migrations to the **production** database |
+| `npm run demo:*` | demo videos against a local Docker Supabase (see `/demo-video`) |
+
+Before every commit: `npm run lint && npm run typecheck && npm test && npm run build` (same as CI in
+`.github/workflows/deploy.yml`, minus the deploy).
+
+## Layout
+
+- `src/App.tsx`: every route. Screens are lazy-loaded named exports
+  (`lazy(() => import(...).then((m) => ({ default: m.X })))`). Full-screen editors (`workout/:id`,
+  `templates/:id`, `programs/:id`, `plans/:id`, `group/:id`) sit outside `AppShell`. `admin/*` is behind
+  `RequireAdmin`; the database checks `is_admin` again.
+- `src/features/<name>/`: screens, drawers and one `api.ts` per feature.
+- `src/pages/`: top-level tab screens. `src/components/{ui,common,layout}`: shadcn, shared, shell/nav.
+- `src/lib/`: pure domain logic with a `*.test.ts` next to each file, plus infrastructure
+  (`supabase.ts`, `queryClient.ts`, `storage.ts`, `features.ts` flags, `useKeyboardViewport.ts`).
+- `src/data/`: exercise catalog, media map, guides per language, ready-made templates.
+- `src/i18n/locales/{uk,en,ru}.json`: UI strings. `supabase/migrations/`: schema (see `supabase/CLAUDE.md`).
+- `sw/service-worker.js`: template for `dist/sw.js` (built by the `offlineShell` plugin in `vite.config.ts`).
+- `scripts/`: seed/media generators and the demo-video recorder.
+
+## Code conventions
+
+- No semicolons, single quotes, 2 spaces, `@/` imports, `import type` for types
+  (`verbatimModuleSyntax`), no enums or namespaces (`erasableSyntaxOnly`): use `as const` arrays.
+- Components PascalCase with named exports; hooks `useX.ts`; lib files camelCase.
+- Data: in `features/<x>/api.ts`, a `fetchX` function plus `useX` / `useSaveX` hooks. Query keys are local
+  constants (`const bodyKey = (id) => ['body-measurements', id] as const`). Queries use
+  `enabled: Boolean(supabase && id)` and call `supabase!`. Throw Supabase errors (`if (error) throw error`).
+  Map snake_case rows to hand-written camelCase types; use `Tables<>` / `TablesInsert<>` from `db.types.ts`.
+  Mutations invalidate in `onSuccess`; `toast.success/error(t(...))` from sonner. Model: `src/features/body/api.ts`.
+- Forms use `useState` + `onSubmit(e: FormEvent)` + validators from `src/lib/` (react-hook-form and zod are
+  installed but unused). A form inside a `<Drawer>` mounts only while open and is reset with `key`.
+- State: React Query + contexts (`authContext`, `modeContext`). No global store.
+- localStorage keys start with `h8.` and go through `src/lib/storage.ts`.
+- Mobile first: `max-w-md` layouts, `dvh`, `env(safe-area-inset-*)`, `useKeyboardViewport`. Icon-only
+  controls get `aria-label`.
+- Comments are plain English and explain *why* (gym and offline cases), not what.
+- Tests sit next to the code (`*.test.ts(x)`). Component tests mock `@/lib/supabase` before importing an `api.ts`.
+
+## Must know (things that broke before or break prod)
+
+- **Generated files, never hand-edit:** `src/lib/db.types.ts` (`gen:types`),
+  `supabase/migrations/20261104000004_seed_exercises.sql` (`gen:seed`), `public/exercise-photos/**`
+  (`media`), `dist/**`. A hook blocks these.
+- **Migrations:** never edit one that is already on `main` (it is applied in prod); add a new one. Rules in
+  `supabase/CLAUDE.md`, workflow in `/db-migration`. `npm run db:push` and `git push` need the user's OK.
+- **Offline cache** (`src/lib/queryClient.ts`, localStorage `h8.query-cache`): changing the shape of cached
+  data needs `upgradeCachedData` (added fields) or a `BUSTER` bump (which also drops queued writes). Maps and
+  Sets survive only through the `FORMAT` encoding. Query keys starting with `admin` are never persisted.
+- **Workout writes** go through `writeFns` in `src/features/workout/writes.ts` (key `['workout-write', kind]`)
+  or they are lost offline. Never rename a kind: phones may hold queued writes with the old name.
+- **Service worker** runs only in production builds and updates on the next launch. Check offline with
+  `npm run build && npm run preview`, not `dev`.
+- `src/components/ui/drawer.tsx` and `sonner.tsx` are customised (iOS scroll lock, `keyboardFill`).
+  Do not overwrite them with `shadcn add`.
+- Demo mode: `supabase` is `null` without env vars; every query must stay behind an `enabled` guard.
+- Feature flags in `src/lib/features.ts` (achievements and leaderboards are currently off).
+- `index.html` keeps static links to `/terms.html` and `/privacy.html` (Google OAuth brand check reads them).
+- `base` is `/` (custom domain); `build` copies `index.html` to `404.html` for deep links on Pages.
+- i18n: every key in all three locales. uk/ru plurals `_one/_few/_many/_other`, en `_one/_other`. The Russian
+  file must not contain Ukrainian letters. A Stop hook checks key parity.
+
+## Product rules (decided with the owner)
+
+- Privacy first: no e-mail addresses anywhere in the admin UI or admin CSV, only name + avatar.
+- The admin never changes users' records (merging exercises was removed in migration 26). Admin actions are
+  limited to the trainer switch and trainer requests, blocking / unblocking / deleting accounts, and
+  announcements. Admin RPCs are `public.admin_*`, check `private.is_admin()` and log to `admin_actions`.
+  Data quality and custom exercises are read-only reports: the owner or trainer fixes the data.
+- A genuinely new exercise goes into the catalog via `src/data/exercise-catalog.json` in the repo (the admin
+  page prepares the JSON entry), never by promoting a row in the database.
+- "Active user" means both: opened the app (daily activity) and trained (from `workouts`).
+- Users export their own data from Profile; trainers export their clients'.
+- Leaderboards are opt-in (off by default), show name + avatar only, body weight only as a weight class.
+- Achievements are awarded retroactively (marked seen), never revoked when data is edited. Streaks are weekly.
+
+## Workflow
+
+- One feature or fix = one branch from `main` (`feat/<slug>`, `fix/<slug>`, `chore/<slug>`) = one PR.
+- Conventional Commits with a scope: `feat(workout): continue a finished workout within 3 hours`. The subject
+  says what the user gets, in plain English. The body explains *why* and lists user-visible changes as
+  bullets. Regenerated types get their own `chore(types): …` commit.
+- Check UI changes in the browser at phone width (375 × 812) before calling them done: `/verify-mobile`.
+- Update the README section of a feature when its behaviour or RPCs change.
+
+## Project skills and agents
+
+- Skills: `/feature` (end-to-end change), `/db-migration`, `/verify-mobile`, `/exercise-catalog`, `/demo-video`.
+- Read-only reviewers in `.claude/agents/`: `db-reviewer` (migrations, RLS, privacy), `i18n-reviewer`
+  (strings and locales), `cache-reviewer` (offline cache and workout writes). Run the matching ones on a
+  diff before opening a PR.

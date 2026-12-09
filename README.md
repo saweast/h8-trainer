@@ -28,7 +28,9 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
 | `npm run build` | type-check + збірка в `dist/` (+ `404.html` для deep links на Pages) |
 | `npm test` | Vitest: утиліти + міграції й RLS у PGlite (Postgres у WASM, без Docker) |
 | `npm run lint` | oxlint |
+| `npm run typecheck` | лише type-check (застосунок, скрипти й тести БД), без збірки |
 | `npm run gen:seed` | перегенерувати seed вправ із `src/data/exercise-catalog.json` |
+| `npm run media` | завантажити й стиснути фото вправ (`-- --only=<slug>` для однієї) |
 | `npm run db:push` | застосувати нові міграції до підключеного проєкту Supabase |
 | `npm run gen:types` | оновити `src/lib/db.types.ts` зі схеми БД |
 
@@ -121,8 +123,11 @@ where id = (select id from auth.users where email = '<email>');
 підхід) і заміри тіла; тренер — те саме для клієнта з меню ⋮ на сторінці клієнта. Запити йдуть під
 звичайним RLS, без окремих RPC (`src/features/export/`, рядки — `src/lib/dataExport.ts`).
 
-Каталог вправ: `src/data/exercise-catalog.json` — єдине джерело (назви uk/en у застосунку + seed у БД).
-Після зміни запусти `npm run gen:seed`.
+Каталог вправ: `src/data/exercise-catalog.json` — єдине джерело (назви uk/en/ru у застосунку + seed у БД).
+Після зміни запусти `npm run gen:seed`: він перегенеровує `20261104000004_seed_exercises.sql` для свіжих БД і
+тестів. Продакшн цю міграцію вже виконав і вдруге її не запустить, тож нові чи змінені вправи додай ще й окремою
+новою міграцією з тими самими рядками (`insert … on conflict (slug) do update`) і застосуй `npm run db:push`.
+Фото — `npm run media -- --only=<slug>`. Покроково: skill `/exercise-catalog` (`.claude/skills/`).
 
 ### Улюблені вправи
 
