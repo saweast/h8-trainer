@@ -164,7 +164,10 @@ function NoteForm({ athleteId, note, onDone }: { athleteId: string; note: Client
   }
 
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+    <form
+      onSubmit={submit}
+      className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] group-data-[keyboard]/drawer-content:pb-3"
+    >
       <SegmentedControl<NoteKind>
         ariaLabel={t('notes.kindLabel')}
         value={draft.kind}
@@ -237,12 +240,15 @@ function NoteForm({ athleteId, note, onDone }: { athleteId: string; note: Client
         aria-label={t('notes.bodyLabel')}
         maxLength={1000}
         rows={3}
-        className="min-h-24 rounded-xl"
+        className="min-h-24 scroll-mb-24 rounded-xl"
       />
 
-      <Button type="submit" size="xl" disabled={busy || !valid}>
-        {t('common.save')}
-      </Button>
+      {/* With the keyboard open the form scrolls under the button, which stays on screen. */}
+      <div className="sticky bottom-0 -mx-4 -my-3 bg-popover px-4 py-3">
+        <Button type="submit" size="xl" className="w-full" disabled={busy || !valid}>
+          {t('common.save')}
+        </Button>
+      </div>
       {note ? (
         <Button
           type="button"

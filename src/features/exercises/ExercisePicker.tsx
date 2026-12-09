@@ -99,8 +99,15 @@ export function ExercisePicker({
 
   return (
     <Drawer open={open} onOpenChange={close}>
-      <DrawerContent className="mx-auto h-[88dvh] max-w-md">
-        <DrawerHeader className="flex-row items-center gap-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
+      {/* While typing a search the list takes the whole screen above the keyboard: everything but
+          the search field and the chips steps aside (group-data-[keyboard]). */}
+      <DrawerContent className="mx-auto h-[88dvh] max-w-md" keyboardFill={!creating}>
+        <DrawerHeader
+          className={cn(
+            'flex-row items-center gap-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left',
+            !creating && 'group-data-[keyboard]/drawer-content:hidden',
+          )}
+        >
           {creating ? (
             <Button variant="ghost" size="icon-touch" onClick={() => setCreating(false)} aria-label={t('common.back')}>
               <ArrowLeft />
@@ -122,9 +129,12 @@ export function ExercisePicker({
           </div>
         ) : (
           <>
-            <div className="flex flex-col gap-3 px-4">
+            <div className="flex flex-col gap-3 px-4 group-data-[keyboard]/drawer-content:pt-3">
               {restrictions.length ? (
-                <ul aria-label={t('notes.title')} className="flex max-h-28 flex-col gap-1.5 overflow-y-auto rounded-xl bg-secondary/60 px-3 py-2">
+                <ul
+                  aria-label={t('notes.title')}
+                  className="flex max-h-28 flex-col gap-1.5 overflow-y-auto rounded-xl bg-secondary/60 px-3 py-2 group-data-[keyboard]/drawer-content:hidden"
+                >
                   {restrictions.map((n) => (
                     <li key={n.id} className="flex items-start gap-2 text-xs">
                       <NoteIcon kind={n.kind} className="mt-px size-3.5" />
@@ -220,12 +230,21 @@ export function ExercisePicker({
                 </ul>
               )}
               {!isPending && list.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">{t('exercises.noResults')}</p>
+                <div className="flex flex-col items-center gap-3 py-6">
+                  <p className="text-center text-sm text-muted-foreground">{t('exercises.noResults')}</p>
+                  {/* the footer with the same button is hidden while the keyboard is open */}
+                  {!catalogOnly && query.trim() ? (
+                    <Button variant="secondary" size="touch" className="hidden group-data-[keyboard]/drawer-content:inline-flex" onClick={() => setCreating(true)}>
+                      <Plus aria-hidden />
+                      {t('exercises.createNamed', { name: query.trim() })}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
 
             {multiple ? (
-              <div className="border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] group-data-[keyboard]/drawer-content:hidden">
                 {selected.length ? (
                   <ol aria-label={t('superset.title')} className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
                     {selected.map((e, i) => (
@@ -258,9 +277,9 @@ export function ExercisePicker({
                 </div>
               </div>
             ) : catalogOnly ? (
-              <div className="pb-[calc(0.75rem+env(safe-area-inset-bottom))]" />
+              <div className="pb-[calc(0.75rem+env(safe-area-inset-bottom))] group-data-[keyboard]/drawer-content:hidden" />
             ) : (
-              <div className="border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] group-data-[keyboard]/drawer-content:hidden">
                 <Button variant="secondary" size="touch" className="w-full" onClick={() => setCreating(true)}>
                   <Plus aria-hidden />
                   {query.trim() ? t('exercises.createNamed', { name: query.trim() }) : t('exercises.create')}

@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { Drawer as DrawerPrimitive } from "vaul"
+import { useKeyboardViewport } from "@/lib/useKeyboardViewport"
 
 function Drawer({
   ...props
@@ -11,7 +12,12 @@ function Drawer({
   // the finger, so buttons in a drawer opened on a scrolled page didn't respond. Radix's overlay
   // already stops the page behind from scrolling, so the lock isn't needed. vaul's flag is
   // inverted: `false` is what switches its lock off.
-  return <DrawerPrimitive.Root data-slot="drawer" disablePreventScroll={false} {...props} />
+  //
+  // vaul's own keyboard handling (repositionInputs) counts on that lock: it lifts the sheet by the
+  // keyboard's height, while Safari, unlocked, also scrolls the page to the focused field, so the
+  // sheet went up twice and its bottom (the save button) ended up above the screen. DrawerContent
+  // follows the visible area itself instead.
+  return <DrawerPrimitive.Root data-slot="drawer" disablePreventScroll={false} repositionInputs={false} {...props} />
 }
 
 function DrawerTrigger({
@@ -51,20 +57,46 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   children,
+  style,
+  keyboardFill = false,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+}: React.ComponentProps<typeof DrawerPrimitive.Content> & {
+  /** While the on-screen keyboard is open, take the whole screen above it (search lists). */
+  keyboardFill?: boolean
+}) {
+  // Sits on the keyboard and fits the screen above it; the content scrolls inside. `data-keyboard`
+  // lets the content hide what it can do without meanwhile (group-data-[keyboard]/drawer-content).
+  const keyboard = useKeyboardViewport()
+  const fill = keyboard !== null && keyboardFill
+  // the sheet just got shorter: keep the field being typed in on screen
+  const visibleHeight = keyboard?.height
+  React.useEffect(() => {
+    const field = document.activeElement
+    if (visibleHeight === undefined || !(field instanceof HTMLElement) || !field.closest('[data-slot=drawer-content]')) return
+    field.scrollIntoView({ block: 'nearest' })
+  }, [visibleHeight])
+  const keyboardStyle: React.CSSProperties | undefined = keyboard
+    ? fill
+      ? { bottom: keyboard.bottom, height: keyboard.height, maxHeight: keyboard.height }
+      : { bottom: keyboard.bottom, maxHeight: `calc(${keyboard.height}px - env(safe-area-inset-top) - 0.5rem)` }
+    : undefined
   return (
     <DrawerPortal data-slot="drawer-portal">
       <DrawerOverlay />
       <DrawerPrimitive.Content
         data-slot="drawer-content"
+        data-keyboard={keyboard ? '' : undefined}
+        style={keyboardStyle ? { ...keyboardStyle, ...style } : style}
         className={cn(
           "group/drawer-content fixed z-50 flex h-auto flex-col bg-popover text-sm text-popover-foreground data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:rounded-r-xl data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:rounded-l-xl data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm",
+          fill && "rounded-none pt-safe",
           className
         )}
         {...props}
       >
-        <div className="mx-auto mt-4 hidden h-1 w-[100px] shrink-0 rounded-full bg-muted group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
+        {fill ? null : (
+          <div className="mx-auto mt-4 hidden h-1 w-[100px] shrink-0 rounded-full bg-muted group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
+        )}
         {children}
       </DrawerPrimitive.Content>
     </DrawerPortal>
