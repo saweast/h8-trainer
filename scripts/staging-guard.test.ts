@@ -37,6 +37,7 @@ describe('stagingDatabaseProblems', () => {
   it("accepts the site's own session pooler", () => {
     expect(stagingDatabaseProblems({ url, dbUrl: pooler(REF) })).toEqual([])
     expect(stagingDatabaseProblems({ url, dbUrl: pooler(REF, 'p%40ss') })).toEqual([])
+    expect(stagingDatabaseProblems({ url, dbUrl: pooler(REF, 'ab-cd-12') })).toEqual([])
   })
 
   it('refuses production however the address is written', () => {
@@ -53,16 +54,25 @@ describe('stagingDatabaseProblems', () => {
     expect(stagingDatabaseProblems({ url, dbUrl: pooler(OTHER_REF) })).toEqual([expect.stringContaining('different projects')])
   })
 
-  it('explains the usual copy-paste mistakes without printing the password', () => {
+  it('refuses a missing address and a forgotten placeholder', () => {
     expect(stagingDatabaseProblems({ url })).toHaveLength(1)
     for (const placeholder of ['[YOUR-PASSWORD]', '[YOUR-DATABASE-PASSWORD]']) {
       expect(stagingDatabaseProblems({ url, dbUrl: pooler(REF, placeholder) })[0]).toContain('placeholder')
     }
-    const direct = `postgresql://postgres:hunter2@db.${REF}.supabase.co:5432/postgres`
-    for (const dbUrl of [direct, pooler(REF, 'hunter2', 6543), pooler(REF, 'hunter2@x')]) {
-      const [problem] = stagingDatabaseProblems({ url, dbUrl })
-      expect(problem).toContain('Session pooler')
-      expect(problem).not.toContain('hunter2')
-    }
+  })
+
+  it.each([
+    ['only the password', 'hunter2-abc', 'only the password'],
+    ['a line break at the end', `${pooler(REF, 'hunter2')}\n`, 'line break'],
+    ['quotes', `"${pooler(REF, 'hunter2')}"`, 'quote'],
+    ['the name in front', `STAGING_DB_URL=${pooler(REF, 'hunter2')}`, 'must start with'],
+    ['the direct connection', `postgresql://postgres:hunter2@db.${REF}.supabase.co:5432/postgres`, 'Direct connection'],
+    ['the transaction pooler', pooler(REF, 'hunter2', 6543), 'Transaction pooler'],
+    ['@ in the password', pooler(REF, 'hunter2@x'), '%40'],
+    ['# in the password', pooler(REF, 'hunter2#x'), '%23'],
+  ])('names the mistake without printing the password: %s', (_name, dbUrl, hint) => {
+    const problems = stagingDatabaseProblems({ url, dbUrl })
+    expect(problems).toEqual([expect.stringContaining(hint)])
+    expect(problems[0]).not.toContain('hunter2')
   })
 })
