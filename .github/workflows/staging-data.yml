@@ -1,0 +1,40 @@
+name: Staging data
+
+# By hand only: puts the test people (*@demo.h8) of https://staging.h8-trainer.com back to their
+# starting state. Other accounts on staging and everything in production stay as they are.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Shared with staging.yml, so data is never written while migrations run.
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Reset the test people
+        run: npm run staging:seed
+        env:
+          VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.STAGING_DB_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
+          STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
+          # The history is written in local time: a workout "at 19:00" is an evening one in Ukraine.
+          TZ: Europe/Kyiv

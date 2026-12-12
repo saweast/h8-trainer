@@ -10,6 +10,8 @@ import { SUPPORT_EMAIL } from '@/features/account/BlockedScreen'
 import { useAuth } from '@/features/auth/authContext'
 import { GoogleSignInButton } from '@/features/auth/GoogleSignInButton'
 import { googleClientId } from '@/features/auth/googleIdentity'
+import { StagingSignIn } from '@/features/auth/StagingSignIn'
+import { isStaging } from '@/lib/appEnv'
 import { isBannedError, takeAuthError } from '@/lib/authError'
 
 export function LoginPage() {
@@ -83,6 +85,7 @@ export function LoginPage() {
         ) : (
           redirectButton
         )}
+        {isStaging && !isDemo ? <StagingSignIn /> : null}
         <p className="text-center text-xs text-muted-foreground">
           <Trans
             i18nKey="login.privacy"
