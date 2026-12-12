@@ -32,24 +32,44 @@ export function stagingSiteProblems({ url, anonKey }) {
 }
 
 /**
+ * Names the copy-paste mistake: GitHub never shows a saved secret again, so "wrong format" alone leaves
+ * the reader guessing.
+ * @param {string} dbUrl
+ */
+function databaseUrlMistake(dbUrl) {
+  if (!dbUrl.includes('://')) {
+    return (
+      'STAGING_DB_URL is not a connection string. It looks like only the password was saved: paste the whole ' +
+      'Session pooler string, from postgresql:// to /postgres, with the password inside it'
+    )
+  }
+  if (/^[\s"'`]|[\s"'`]$/.test(dbUrl)) return 'STAGING_DB_URL has a space, line break or quote around it, remove it'
+  if (!/^postgres(?:ql)?:\/\//.test(dbUrl)) return 'STAGING_DB_URL must start with postgresql://, remove what is before it'
+  if (/@db\.[a-z0-9]+\.supabase\.co\b/.test(dbUrl)) {
+    return 'STAGING_DB_URL is the Direct connection, which GitHub cannot reach: choose Session pooler in Supabase > Connect'
+  }
+  if (/\.pooler\.supabase\.com:6543\b/.test(dbUrl)) {
+    return 'STAGING_DB_URL is the Transaction pooler (port 6543): choose Session pooler (port 5432) in Supabase > Connect'
+  }
+  return (
+    'STAGING_DB_URL must look like postgresql://postgres.<project-ref>:<password>@<host>.pooler.supabase.com:5432/postgres; ' +
+    'if the password has @ / # or ?, write them as %40 %2F %23 %3F'
+  )
+}
+
+/**
  * Same for the connection string the migrations use: it must be the staging site's own database.
  * @param {{ url?: string, dbUrl?: string }} env
  * @returns {string[]}
  */
 export function stagingDatabaseProblems({ url, dbUrl }) {
-  if (!dbUrl) return ['database connection string is missing']
+  if (!dbUrl) return ['STAGING_DB_URL is missing']
   // Looked up anywhere in the string, so a malformed address can't hide the project.
-  if (dbUrl.includes(PRODUCTION_REF)) return ['database connection string is the PRODUCTION project']
-  if (PASSWORD_PLACEHOLDER.test(dbUrl)) return ['put the database password in place of the [YOUR-...PASSWORD] placeholder']
+  if (dbUrl.includes(PRODUCTION_REF)) return ['STAGING_DB_URL is the PRODUCTION project']
+  if (PASSWORD_PLACEHOLDER.test(dbUrl)) return ['STAGING_DB_URL still has the [YOUR-...PASSWORD] placeholder, put the database password there']
   const ref = dbUrl.match(POOLER_URL)?.[1]
-  if (!ref) {
-    return [
-      'database connection string must be the Session pooler one ' +
-        '(postgresql://postgres.<project-ref>:<password>@....pooler.supabase.com:5432/postgres); ' +
-        'special characters in the password must be percent-encoded',
-    ]
-  }
-  if (ref !== url?.match(API_URL)?.[1]) return ['database connection string and Supabase URL are different projects']
+  if (!ref) return [databaseUrlMistake(dbUrl)]
+  if (ref !== url?.match(API_URL)?.[1]) return ['STAGING_DB_URL and STAGING_SUPABASE_URL are different projects']
   return []
 }
 
