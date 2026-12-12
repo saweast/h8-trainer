@@ -1,5 +1,6 @@
-// Demo data for recording the flow videos — local Supabase only (see env.mjs).
-// Run after `supabase db reset`: npm run demo:seed
+// Made-up people and history for the demo videos (local Supabase, see env.mjs) and for the staging
+// site (scripts/staging/seed.mjs). Never for production.
+// Locally, run after `supabase db reset`: npm run demo:seed
 //
 // Cast
 //   Олена Коваль   trainer
@@ -25,10 +26,55 @@ export const CAST = {
   admin: { email: 'admin@demo.h8', name: 'Адмін h8' },
 }
 
-const { url, anonKey, serviceKey } = localEnv()
 // Realtime is never used here; Node 20 has no global WebSocket, so give it an inert transport.
-const opts = { auth: { persistSession: false, autoRefreshToken: false }, realtime: { transport: class NoRealtime {} } }
-const admin = createClient(url, serviceKey, opts)
+export const clientOptions = {
+  auth: { persistSession: false, autoRefreshToken: false },
+  realtime: { transport: class NoRealtime {} },
+}
+
+/**
+ * Where the data goes, and the few things only an administrator can do there. Everything else is
+ * written as the people themselves, so RLS applies.
+ * @typedef {object} SeedTarget
+ * @property {string} url
+ * @property {string} anonKey
+ * @property {string} password of every person
+ * @property {(person: { email: string, name: string }) => Promise<string>} createUser returns the user id
+ * @property {(roles: {
+ *   trainerId: string, adminId: string, links: { athleteId: string, since: Date }[]
+ * }) => Promise<void>} grantRoles
+ */
+
+/** @returns {SeedTarget} the Supabase running in Docker */
+export function localTarget() {
+  const { url, anonKey, serviceKey } = localEnv()
+  const admin = createClient(url, serviceKey, clientOptions)
+  return {
+    url,
+    anonKey,
+    password: DEMO_PASSWORD,
+    createUser: (person) => createAuthUser(admin, person, DEMO_PASSWORD),
+    async grantRoles({ trainerId, adminId, links }) {
+      await must(admin.from('profiles').update({ can_be_trainer: true, is_trainer: true }).eq('id', trainerId), 'trainer')
+      await must(admin.from('profiles').update({ is_admin: true }).eq('id', adminId), 'admin')
+      await must(
+        admin.from('trainer_athletes').insert(
+          links.map((l) => ({ trainer_id: trainerId, athlete_id: l.athleteId, created_at: l.since.toISOString() })),
+        ),
+        'links',
+      )
+    },
+  }
+}
+
+/** @param {import('@supabase/supabase-js').SupabaseClient} admin with the secret key */
+export async function createAuthUser(admin, { email, name }, password) {
+  const created = await must(
+    admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } }),
+    `create ${email}`,
+  )
+  return created.user.id
+}
 
 async function must(promise, what) {
   const { data, error } = await promise
@@ -67,15 +113,12 @@ function S(text) {
   })
 }
 
-async function createUser({ email, name }) {
-  const created = await must(
-    admin.auth.admin.createUser({ email, password: DEMO_PASSWORD, email_confirm: true, user_metadata: { full_name: name } }),
-    `create ${email}`,
-  )
-  const db = createClient(url, anonKey, opts)
-  await must(db.auth.signInWithPassword({ email, password: DEMO_PASSWORD }), `sign in ${email}`)
-  const [athlete] = await must(admin.from('athletes').select('id').eq('user_id', created.user.id), 'athlete')
-  return { id: created.user.id, athleteId: athlete.id, db, name }
+async function addPerson(target, person) {
+  const id = await target.createUser(person)
+  const db = createClient(target.url, target.anonKey, clientOptions)
+  await must(db.auth.signInWithPassword({ email: person.email, password: target.password }), `sign in ${person.email}`)
+  const [athlete] = await must(db.from('athletes').select('id').eq('user_id', id), 'athlete')
+  return { id, athleteId: athlete.id, db, name: person.name }
 }
 
 let EX = new Map()
@@ -129,22 +172,23 @@ async function feedback(by, workoutExerciseId, difficulty, text = null) {
   )
 }
 
-export async function seed() {
-  EX = new Map((await must(admin.from('exercises').select('id, slug').not('slug', 'is', null), 'catalog')).map((e) => [e.slug, e.id]))
-
+/** @param {SeedTarget} target */
+export async function seed(target = localTarget()) {
   const u = {}
-  for (const [key, person] of Object.entries(CAST)) u[key] = await createUser(person)
+  for (const [key, person] of Object.entries(CAST)) u[key] = await addPerson(target, person)
   const { olena, andrii, iryna, sofia, admin: adminUser } = u
 
-  await must(admin.from('profiles').update({ can_be_trainer: true, is_trainer: true }).eq('id', olena.id), 'trainer')
-  await must(admin.from('profiles').update({ is_admin: true }).eq('id', adminUser.id), 'admin')
-  await must(
-    admin.from('trainer_athletes').insert([
-      { trainer_id: olena.id, athlete_id: andrii.athleteId, created_at: day(45).toISOString() },
-      { trainer_id: olena.id, athlete_id: iryna.athleteId, created_at: day(30).toISOString() },
-    ]),
-    'links',
+  EX = new Map(
+    (await must(olena.db.from('exercises').select('id, slug').not('slug', 'is', null), 'catalog')).map((e) => [e.slug, e.id]),
   )
+  await target.grantRoles({
+    trainerId: olena.id,
+    adminId: adminUser.id,
+    links: [
+      { athleteId: andrii.athleteId, since: day(45) },
+      { athleteId: iryna.athleteId, since: day(30) },
+    ],
+  })
 
   // Софія: solo, 4 weeks, two alternating days ---------------------------------------------
   const benchW = [40, 42.5, 45, 47.5]

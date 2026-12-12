@@ -222,11 +222,23 @@ npm run demo:guide              # сторінка-гайд demo/guide/index.htm
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | Account ID у Cloudflare |
 | Secret | `STAGING_DB_URL` | рядок **Session pooler** з паролем бази (Supabase → Connect) |
 | Secret | `CLOUDFLARE_API_TOKEN` | токен за шаблоном Edit Cloudflare Workers для зони `h8-trainer.com` |
+| Secret | `STAGING_SECRET_KEY` | secret key staging-проєкту (`sb_secret_...`), лише для скидання тестових даних |
+| Secret | `STAGING_TEST_PASSWORD` | спільний пароль тестових людей, від 10 символів |
 
 Спецсимволи в паролі бази всередині `STAGING_DB_URL` треба закодувати (`@` → `%40`, `#` → `%23`).
 У staging-проєкті Supabase → Authentication: провайдер Google, Site URL `https://staging.h8-trainer.com`,
 Redirect URLs `https://staging.h8-trainer.com/**` і `http://localhost:5173/**`. `supabase config push` не
 використовуй: `supabase/config.toml` описує локальний стенд.
+
+### Тестові люди
+
+Actions → **Staging data** → Run workflow повертає сім тестових акаунтів (`*@demo.h8`: тренер, клієнти, адмін
+та інші) до початкового стану: видаляє їх разом з усім, що вони створили, і заводить знову з історією з
+`scripts/demo/seed.mjs`. Інші акаунти, зокрема твій Google, не зачіпає. Для входу потрібен увімкнений
+провайдер Email у staging-проєкті (Authentication → Sign In / Providers).
+
+На сторінці входу staging є блок «Тестові люди»: один раз на пристрій введи `STAGING_TEST_PASSWORD`, далі
+вхід одним дотиком (`src/features/auth/StagingSignIn.tsx`). У production-збірку цей блок не потрапляє.
 
 Проєкт на тарифі Free засинає після тижня без активності: віднови його в Supabase і перезапусти workflow.
 

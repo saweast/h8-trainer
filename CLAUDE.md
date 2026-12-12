@@ -26,6 +26,7 @@ dnd-kit. Tests: Vitest (jsdom) + PGlite for the database, Playwright smoke tests
 | `npm run media -- --only=<slug>` | download and convert exercise photos |
 | `npm run gen:types` | regenerate `src/lib/db.types.ts` from the **remote** schema |
 | `npm run db:push` | apply new migrations to the **production** database |
+| `npm run staging:seed` | reset the staging test people (runs in GitHub, workflow "Staging data") |
 | `npm run demo:*` | demo videos against a local Docker Supabase (see `/demo-video`) |
 
 Before every commit: `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e` (same as CI in
@@ -87,6 +88,8 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   database, then the site to Cloudflare (`wrangler.jsonc`). `scripts/staging-guard.mjs` refuses the
   production project; never weaken it. Staging-only UI goes behind `isStaging` (`src/lib/appEnv.ts`), files
   that replace `public/` ones live in `staging/`. `.env.local` must hold staging keys, never production.
+  Test people (`*@demo.h8`) are reset by the "Staging data" workflow (`scripts/staging/seed.mjs`); their
+  history is the demo-video seed, so a change in `scripts/demo/seed.mjs` shows up in both.
 - Demo mode: `supabase` is `null` without env vars; every query must stay behind an `enabled` guard.
 - Feature flags in `src/lib/features.ts` (achievements and leaderboards are currently off).
 - `index.html` keeps static links to `/terms.html` and `/privacy.html` (Google OAuth brand check reads them).

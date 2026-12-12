@@ -17,6 +17,7 @@
     "media": "node scripts/build-exercise-media.mjs",
     "gen:types": "supabase gen types typescript --remote --schema public > src/lib/db.types.ts",
     "db:push": "supabase db push --remote",
+    "staging:seed": "node scripts/staging/seed.mjs",
     "demo:up": "supabase start && node -e \"import('./scripts/demo/env.mjs').then((m) => m.writeViteEnv())\"",
     "demo:seed": "supabase db reset --yes && node scripts/demo/seed.mjs",
     "demo:record": "node scripts/demo/record.mjs",
