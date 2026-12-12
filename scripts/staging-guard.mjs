@@ -10,6 +10,8 @@ const API_URL = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/
 // Session pooler only: the direct host is IPv6-only, which GitHub's runners can't reach, and the
 // transaction pooler (port 6543) is not meant for migrations.
 const POOLER_URL = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]{20}):[^@/?#\s]+@[a-z0-9.-]+\.pooler\.supabase\.com:5432\/postgres(?:\?\S*)?$/
+// Supabase copies the string with [YOUR-PASSWORD] or [YOUR-DATABASE-PASSWORD] in it.
+const PASSWORD_PLACEHOLDER = /\[YOUR-[A-Z-]*PASSWORD\]/i
 
 /**
  * What is wrong with the values a staging site would be built from; empty when they are safe.
@@ -38,7 +40,7 @@ export function stagingDatabaseProblems({ url, dbUrl }) {
   if (!dbUrl) return ['database connection string is missing']
   // Looked up anywhere in the string, so a malformed address can't hide the project.
   if (dbUrl.includes(PRODUCTION_REF)) return ['database connection string is the PRODUCTION project']
-  if (dbUrl.includes('[YOUR-PASSWORD]')) return ['put the database password in place of [YOUR-PASSWORD]']
+  if (PASSWORD_PLACEHOLDER.test(dbUrl)) return ['put the database password in place of the [YOUR-...PASSWORD] placeholder']
   const ref = dbUrl.match(POOLER_URL)?.[1]
   if (!ref) {
     return [

@@ -55,7 +55,9 @@ describe('stagingDatabaseProblems', () => {
 
   it('explains the usual copy-paste mistakes without printing the password', () => {
     expect(stagingDatabaseProblems({ url })).toHaveLength(1)
-    expect(stagingDatabaseProblems({ url, dbUrl: pooler(REF, '[YOUR-PASSWORD]') })[0]).toContain('[YOUR-PASSWORD]')
+    for (const placeholder of ['[YOUR-PASSWORD]', '[YOUR-DATABASE-PASSWORD]']) {
+      expect(stagingDatabaseProblems({ url, dbUrl: pooler(REF, placeholder) })[0]).toContain('placeholder')
+    }
     const direct = `postgresql://postgres:hunter2@db.${REF}.supabase.co:5432/postgres`
     for (const dbUrl of [direct, pooler(REF, 'hunter2', 6543), pooler(REF, 'hunter2@x')]) {
       const [problem] = stagingDatabaseProblems({ url, dbUrl })
