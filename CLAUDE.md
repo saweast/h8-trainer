@@ -1,7 +1,8 @@
 # h8-trainer
 
 Workout logging PWA for athletes and their trainers, plus an admin area. Prod: https://h8-trainer.com
-(GitHub Pages, deployed from `main`). The browser talks to Supabase Postgres directly, so **RLS is the
+(GitHub Pages, deployed from `main`). Staging: https://staging.h8-trainer.com (Cloudflare, its own Supabase
+project with made-up data). The browser talks to Supabase Postgres directly, so **RLS is the
 whole backend**. UI language: Ukrainian by default, English, and Russian (offered only on devices that
 list Russian). `README.md` (Ukrainian) holds the domain notes per feature: read the matching section
 before changing a feature.
@@ -20,6 +21,7 @@ dnd-kit. Tests: Vitest (jsdom) + PGlite for the database, Playwright smoke tests
 | `npm test` | all Vitest suites, including `supabase/tests/db.test.ts` (every migration in PGlite) |
 | `npm run test:e2e` | Playwright smoke tests in `e2e/` at 375 × 812 in demo mode (starts its own dev server on port 5176; first run locally: `npx playwright install chromium`) |
 | `npm run build` | typecheck + Vite build + `404.html` copy + `dist/sw.js` |
+| `npm run build:staging` | the staging site (`vite --mode staging`); fails without staging keys or with production ones |
 | `npm run gen:seed` | regenerate the catalog seed migration from `src/data/exercise-catalog.json` |
 | `npm run media -- --only=<slug>` | download and convert exercise photos |
 | `npm run gen:types` | regenerate `src/lib/db.types.ts` from the **remote** schema |
@@ -81,6 +83,10 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   `npm run build && npm run preview`, not `dev`.
 - `src/components/ui/drawer.tsx` and `sonner.tsx` are customised (iOS scroll lock, `keyboardFill`).
   Do not overwrite them with `shadcn add`.
+- **Staging** (`.github/workflows/staging.yml`): after CI passes on `main`, migrations go to the staging
+  database, then the site to Cloudflare (`wrangler.jsonc`). `scripts/staging-guard.mjs` refuses the
+  production project; never weaken it. Staging-only UI goes behind `isStaging` (`src/lib/appEnv.ts`), files
+  that replace `public/` ones live in `staging/`. `.env.local` must hold staging keys, never production.
 - Demo mode: `supabase` is `null` without env vars; every query must stay behind an `enabled` guard.
 - Feature flags in `src/lib/features.ts` (achievements and leaderboards are currently off).
 - `index.html` keeps static links to `/terms.html` and `/privacy.html` (Google OAuth brand check reads them).

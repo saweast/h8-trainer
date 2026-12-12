@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { cpSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { configDefaults } from 'vitest/config'
+import { stagingSiteProblems } from './scripts/staging-guard.mjs'
 
 /**
  * Emits sw.js (sw/service-worker.js) with the list of this build's files, so the app opens in the
@@ -41,11 +42,35 @@ function offlineShell(): Plugin {
   }
 }
 
+/**
+ * `vite build --mode staging`: stops if the build would talk to the production database (Vite also
+ * reads .env.local here), then gives the test site its own title, icon and manifest from staging/.
+ */
+function stagingSite(): Plugin {
+  let outDir = ''
+  return {
+    name: 'h8-staging-site',
+    apply: (_config, { command, mode }) => command === 'build' && mode === 'staging',
+    configResolved(config) {
+      const problems = stagingSiteProblems({
+        url: config.env.VITE_SUPABASE_URL,
+        anonKey: config.env.VITE_SUPABASE_ANON_KEY,
+      })
+      if (problems.length) throw new Error(`staging build: ${problems.join('; ')}`)
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    transformIndexHtml: (html) => html.replace(/<title>.*<\/title>/, '<title>h8 staging</title>'),
+    writeBundle() {
+      cpSync(path.resolve(import.meta.dirname, 'staging'), outDir, { recursive: true })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // Served from the root of h8-trainer.com (GitHub Pages custom domain).
   base: '/',
-  plugins: [react(), tailwindcss(), offlineShell()],
+  plugins: [react(), tailwindcss(), offlineShell(), stagingSite()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

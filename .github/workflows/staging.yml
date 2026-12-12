@@ -1,0 +1,70 @@
+name: Staging
+
+# Every push to main that passes "CI and deploy" goes to https://staging.h8-trainer.com: first the
+# migrations to the staging database, then the site. Production is not touched here.
+on:
+  workflow_run:
+    workflows: [CI and deploy]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+  # Never stop a run between two migrations: the newer push waits for its turn.
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only code that is already on main: pull requests (also from forks) finish the CI workflow too,
+    # and must never reach the secrets below.
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main'
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Settings > Environments > staging. The STAGING_ names exist nowhere else, so a forgotten value
+    # can't silently fall back to the repository-wide production one.
+    environment:
+      name: staging
+      url: https://staging.h8-trainer.com
+    env:
+      VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY }}
+      # Optional: Google's own button. Empty = the Supabase redirect flow.
+      VITE_GOOGLE_CLIENT_ID: ${{ vars.STAGING_GOOGLE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The commit that passed CI, not whatever main has become since.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Refuse a missing or production config
+        run: node scripts/staging-guard.mjs
+        env:
+          SUPABASE_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      # Before the migrations, so a broken build leaves the database as it was.
+      - name: Build
+        run: npm run build:staging
+      - name: Apply new migrations to the staging database
+        run: npx supabase db push --yes --remote="$SUPABASE_DB_URL"
+        env:
+          SUPABASE_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      - name: Publish the site
+        run: npx --yes wrangler@4.173.1 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
