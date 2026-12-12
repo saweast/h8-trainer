@@ -20,12 +20,15 @@ VITE_SUPABASE_URL=https://<project-ref>.supabase.co
 VITE_SUPABASE_ANON_KEY=sb_publishable_...
 ```
 
+Бери адресу й ключ **staging**-проєкту: з ключами production локальна розробка змінює дані клієнтів.
+
 ## Скрипти
 
 | Команда | Що робить |
 | --- | --- |
 | `npm run dev` | dev-сервер |
 | `npm run build` | type-check + збірка в `dist/` (+ `404.html` для deep links на Pages) |
+| `npm run build:staging` | те саме для staging.h8-trainer.com (розділ «Середовища») |
 | `npm test` | Vitest: утиліти + міграції й RLS у PGlite (Postgres у WASM, без Docker) |
 | `npm run test:e2e` | Playwright: smoke-тести з `e2e/` на екрані телефона (375 × 812) у демо-режимі, без Supabase; сам запускає dev-сервер на порту 5176. Перед першим запуском: `npx playwright install chromium` |
 | `npm run lint` | oxlint |
@@ -191,7 +194,43 @@ npm run demo:guide              # сторінка-гайд demo/guide/index.htm
 телефона, тапи підсвічуються. Демо-персонажі та їхня історія — у `scripts/demo/seed.mjs`.
 Під час запису Chromium відкривається у вікні за межами екрана (headless пише відео лише в 1×).
 
-## Деплой
+## Середовища
+
+| | Staging | Production |
+| --- | --- | --- |
+| Адреса | https://staging.h8-trainer.com | https://h8-trainer.com |
+| Для чого | перевірити зміни, дані вигадані | клієнти |
+| Хостинг | Cloudflare Workers (`wrangler.jsonc`) | GitHub Pages |
+| База | окремий проєкт Supabase | проєкт Supabase клієнтів |
+| Workflow | `.github/workflows/staging.yml` | `.github/workflows/deploy.yml` |
+| Міграції | автоматично, перед сайтом | `npm run db:push` вручну |
+
+Кожен push у `main`, що пройшов «CI and deploy», іде на staging: перевірка налаштувань → збірка →
+міграції → сайт. Запустити вручну: Actions → Staging → Run workflow.
+
+Збірка staging (`npm run build:staging`, режим Vite `staging`) має позначку STAGING на кожному екрані,
+власні назву та іконку (`staging/`) і заборону індексації. `scripts/staging-guard.mjs` зупиняє збірку й
+міграції, якщо якесь значення відсутнє або вказує на production-проєкт.
+
+Налаштування: Settings → Environments → **staging** (Deployment branches: лише `main`).
+
+| Тип | Назва | Значення |
+| --- | --- | --- |
+| Variable | `STAGING_SUPABASE_URL` | `https://<staging-ref>.supabase.co` |
+| Variable | `STAGING_SUPABASE_ANON_KEY` | publishable key staging-проєкту (`sb_publishable_...`) |
+| Variable | `STAGING_GOOGLE_CLIENT_ID` | Client ID окремого OAuth-клієнта (необовʼязково) |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | Account ID у Cloudflare |
+| Secret | `STAGING_DB_URL` | рядок **Session pooler** з паролем бази (Supabase → Connect) |
+| Secret | `CLOUDFLARE_API_TOKEN` | токен за шаблоном Edit Cloudflare Workers для зони `h8-trainer.com` |
+
+Спецсимволи в паролі бази всередині `STAGING_DB_URL` треба закодувати (`@` → `%40`, `#` → `%23`).
+У staging-проєкті Supabase → Authentication: провайдер Google, Site URL `https://staging.h8-trainer.com`,
+Redirect URLs `https://staging.h8-trainer.com/**` і `http://localhost:5173/**`. `supabase config push` не
+використовуй: `supabase/config.toml` описує локальний стенд.
+
+Проєкт на тарифі Free засинає після тижня без активності: віднови його в Supabase і перезапусти workflow.
+
+## Деплой production
 
 `.github/workflows/deploy.yml` на кожен push у `main`: lint → test → build → GitHub Pages.
 У репозиторії: Settings → Pages → Source: **GitHub Actions**; Settings → Secrets → Actions:

@@ -30,6 +30,9 @@ dist-ssr
 supabase/.temp
 supabase/.branches
 
+# Cloudflare CLI state (staging hosting)
+.wrangler/
+
 # Demo recordings (scripts/demo): build, raw output, videos, guide
 /demo/
 

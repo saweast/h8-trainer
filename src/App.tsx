@@ -4,6 +4,7 @@ import { ThemeProvider } from 'next-themes'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { ScrollToTop } from '@/components/layout/ScrollToTop'
+import { StagingBadge } from '@/components/layout/StagingBadge'
 import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RequireAuth } from '@/features/auth/RequireAuth'
@@ -85,6 +86,7 @@ const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 export default function App() {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem storageKey="h8.theme" disableTransitionOnChange>
+      <StagingBadge />
       {/* Restores the offline copy, then sends the workout writes left from last time. */}
       <PersistQueryClientProvider
         client={queryClient}

@@ -1,0 +1,19 @@
+// Cloudflare hosting of the STAGING site only (.github/workflows/staging.yml).
+// Production is served by GitHub Pages and does not read this file.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "h8-trainer-staging",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Deep links (/workout/…) open the app, like 404.html does on GitHub Pages.
+    "not_found_handling": "single-page-application",
+    // Files are served under their exact names. The default redirects /index.html to /, and a
+    // redirected copy in the service worker's cache can't be used to open a page.
+    "html_handling": "none"
+  },
+  "routes": [{ "pattern": "staging.h8-trainer.com", "custom_domain": true }],
+  // The custom domain is the only address: Google sign-in is allowed for that origin alone.
+  "workers_dev": false,
+  "preview_urls": false
+}
