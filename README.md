@@ -280,19 +280,29 @@ staging оновлюється сам. Клієнти отримують нов�
 ### Резервна копія
 
 Supabase Free сам копій не робить. `npm run backup` (потрібні запущений Docker і `npx supabase login`)
-зберігає production-базу в `~/h8-backups/<дата_час>/`: `roles.sql`, `schema.sql`, `data.sql`. У копії імена,
+зберігає production-базу в `~/h8-backups/<дата_час>/`: `roles.sql`, `schema.sql`, `data.sql` та історію міграцій
+(`history_schema.sql`, `history_data.sql`). Таблиці `storage.buckets_vectors` і `storage.vector_indexes`, як у
+посібнику Supabase, не копіюються: у новому проєкті запис у них заборонений, а ми їх не використовуємо. У копії імена,
 e-mail і тренування клієнтів, тому вона лишається лише на цьому компʼютері, поза репозиторієм, з доступом
 тільки для тебе. Нікуди її не завантажуй: репозиторій і логи CI публічні, тож у GitHub копія не робиться.
 Старі копії видаляй. Потренуватися на локальній БД: `npm run backup -- --local`. Попередження pg_dump про
 circular foreign-key у `plans` очікуване: `data.sql` вимикає ці перевірки на час відновлення.
 
-Відновлення — у новий порожній проєкт Supabase (потрібен `psql`):
+Відновлення — у новий порожній проєкт Supabase (потрібен `psql`: `brew install postgresql@17`), з папки копії:
 
 ```bash
 psql --single-transaction --variable ON_ERROR_STOP=1 \
-  --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql \
+  --file roles.sql --file schema.sql --file history_schema.sql \
+  --command 'SET session_replication_role = replica' \
+  --file data.sql --file history_data.sql \
   --dbname "<рядок Session pooler нового проєкту>"
 ```
 
-Історія міграцій (`supabase_migrations`) у копію не входить: перед першим релізом у відновлений проєкт
-познач їх застосованими (`npx supabase migration repair --status applied <версія>`).
+Одна транзакція: якщо щось не так, у базі не лишається нічого. Історія міграцій їде разом із копією, тож наступний
+реліз не запускає старі міграції вдруге. Новий проєкт має новий ref: онови `PRODUCTION_REF` у
+`scripts/staging-guard.mjs`, секрет `PRODUCTION_DB_URL`, змінні `VITE_SUPABASE_*` і налаштування Auth (вхід через
+Google, адреси перенаправлення), бо вони в копію не входять.
+
+Відновлення перевірено 14.12.2026 на локальній копії: усі таблиці й рядки збіглися, `db push --dry-run` — «up to
+date». Для такої репетиції версії auth і storage у локальному Supabase мають бути не старші, ніж у production
+(`npx supabase services`).

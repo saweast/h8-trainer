@@ -1,6 +1,6 @@
 // Copies the production database to this computer: npm run backup, before a release with migrations.
-// Supabase Free makes no backups of its own. Three files, the way Supabase restores a project:
-// roles.sql, schema.sql and data.sql (README, "Резервна копія").
+// Supabase Free makes no backups of its own. The files follow Supabase's backup and restore guide:
+// roles.sql, schema.sql, data.sql, plus the migration history (README, "Резервна копія").
 //
 // The data holds every client's name, e-mail and workouts. It stays in ~/h8-backups, outside the
 // repository, readable only by you, and must never be uploaded anywhere: this repository and its CI logs
@@ -41,7 +41,13 @@ console.log(`${local ? 'Local' : 'Production'} database → ${dir}\n`)
 const parts = [
   ['roles.sql', ['--role-only']],
   ['schema.sql', []],
-  ['data.sql', ['--data-only', '--use-copy']],
+  // Supabase's guide skips these two: in a new project the storage service owns them and postgres may
+  // not write to them, which stopped a test restore. We keep no vector buckets, so nothing is lost.
+  ['data.sql', ['--data-only', '--use-copy', '-x', 'storage.buckets_vectors', '-x', 'storage.vector_indexes']],
+  // Which migrations already ran: without it the next release would run every migration again on a
+  // restored project and fail on the first table that already exists.
+  ['history_schema.sql', ['--schema', 'supabase_migrations']],
+  ['history_data.sql', ['--data-only', '--use-copy', '--schema', 'supabase_migrations']],
 ]
 for (const [file, flags] of parts) {
   const path = join(dir, file)
