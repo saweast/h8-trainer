@@ -509,7 +509,7 @@
       "copied": "Скопійовано",
       "copyError": "Не вдалося скопіювати",
       "step1": "Додай рядок JSON у src/data/exercise-catalog.json, фото — у public/exercise-photos/<slug>/, потім npm run gen:seed.",
-      "step2": "Створи нову міграцію з SQL і застосуй: npm run db:push. Вправи користувачів при цьому не змінюються.",
+      "step2": "Створи нову міграцію з SQL: вона потрапить у production з наступним релізом. Вправи користувачів при цьому не змінюються.",
       "similarTitle": "Схожі вправи в каталозі"
     },
     "quality": {

@@ -20,7 +20,7 @@ git switch main && git pull --ff-only && git switch -c feat/<slug>   # or fix/<s
 
 ## 2. Server side (if new data or rules are needed)
 
-Follow `/db-migration`. Don't push to production without the user's OK.
+Follow `/db-migration`. Production gets migrations only through a release the owner starts.
 
 ## 3. Data layer: `src/features/<name>/api.ts`
 

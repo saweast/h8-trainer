@@ -1,7 +1,7 @@
 # h8-trainer
 
 Workout logging PWA for athletes and their trainers, plus an admin area. Prod: https://h8-trainer.com
-(GitHub Pages, deployed from `main`). Staging: https://staging.h8-trainer.com (Cloudflare, its own Supabase
+(GitHub Pages, released by hand from `main` with the Release workflow, after the owner approves it). Staging: https://staging.h8-trainer.com (Cloudflare, its own Supabase
 project with made-up data). The browser talks to Supabase Postgres directly, so **RLS is the
 whole backend**. UI language: Ukrainian by default, English, and Russian (offered only on devices that
 list Russian). `README.md` (Ukrainian) holds the domain notes per feature: read the matching section
@@ -24,13 +24,13 @@ dnd-kit. Tests: Vitest (jsdom) + PGlite for the database, Playwright smoke tests
 | `npm run build:staging` | the staging site (`vite --mode staging`); fails without staging keys or with production ones |
 | `npm run gen:seed` | regenerate the catalog seed migration from `src/data/exercise-catalog.json` |
 | `npm run media -- --only=<slug>` | download and convert exercise photos |
-| `npm run gen:types` | regenerate `src/lib/db.types.ts` from the **remote** schema |
-| `npm run db:push` | apply new migrations to the **production** database |
+| `npm run gen:types` | regenerate `src/lib/db.types.ts` from the **local** Docker database (`demo:up`, then `npx supabase migration up`) |
+| `npm run backup` | copy the production database to `~/h8-backups` (Docker + `supabase login`); the owner runs it before a release with migrations |
 | `npm run staging:seed` | reset the staging test people (runs in GitHub, workflow "Staging data") |
 | `npm run demo:*` | demo videos against a local Docker Supabase (see `/demo-video`) |
 
 Before every commit: `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e` (same as CI in
-`.github/workflows/deploy.yml`, minus the deploy).
+`.github/workflows/ci.yml`).
 
 ## Layout
 
@@ -73,8 +73,15 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
 - **Generated files, never hand-edit:** `src/lib/db.types.ts` (`gen:types`),
   `supabase/migrations/20261104000004_seed_exercises.sql` (`gen:seed`), `public/exercise-photos/**`
   (`media`), `dist/**`. A hook blocks these.
-- **Migrations:** never edit one that is already on `main` (it is applied in prod); add a new one. Rules in
-  `supabase/CLAUDE.md`, workflow in `/db-migration`. `npm run db:push` and `git push` need the user's OK.
+- **Migrations:** never edit one that is already on `main` (staging applies it at once, production at the next
+  release); add a new one. Rules in `supabase/CLAUDE.md`, workflow in `/db-migration`. A migration must keep
+  the previous app version working: it runs before the new site, and phones update later. `git push` needs
+  the user's OK.
+- **Releases** (`.github/workflows/release.yml`): pushes to `main` never reach production. The owner starts
+  Actions → Release and approves it in the `production` environment; it then runs the CI checks, the
+  migrations (`PRODUCTION_DB_URL`, checked by `scripts/production-guard.mjs`), the site and a `vYYYY.MM.DD`
+  tag. Never run `supabase db push` against production from here. Backups (`npm run backup`) stay on the
+  owner's computer: never in CI or as an artifact (the repository is public).
 - **Offline cache** (`src/lib/queryClient.ts`, localStorage `h8.query-cache`): changing the shape of cached
   data needs `upgradeCachedData` (added fields) or a `BUSTER` bump (which also drops queued writes). Maps and
   Sets survive only through the `FORMAT` encoding. Query keys starting with `admin` are never persisted.

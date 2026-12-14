@@ -14,7 +14,7 @@ if (rel.startsWith('..')) process.exit(0)
 const name = rel.split('/').pop()
 
 if (rel === 'src/lib/db.types.ts') {
-  block('it is generated from the remote schema. Run `npm run gen:types` after `npm run db:push` (see /db-migration).')
+  block('it is generated from the local database. Run `npx supabase migration up`, then `npm run gen:types` (see /db-migration).')
 }
 if (rel === 'supabase/migrations/20261104000004_seed_exercises.sql') {
   block('it is generated from src/data/exercise-catalog.json. Edit the catalog and run `npm run gen:seed` (see /exercise-catalog).')
@@ -25,7 +25,7 @@ if (rel.startsWith('public/exercise-photos/')) {
 }
 if (/^\.env(\..+)?$/.test(name) && name !== '.env.example') block('it holds secrets. Ask the user to change it.')
 if (/^supabase\/migrations\/[^/]+\.sql$/.test(rel) && onMain(rel)) {
-  block('this migration is on main, so it is already applied in production. Add a new migration instead (see /db-migration).')
+  block('this migration is on main: staging has applied it and production applies it once, at a release. Add a new migration instead (see /db-migration).')
 }
 process.exit(0)
 
