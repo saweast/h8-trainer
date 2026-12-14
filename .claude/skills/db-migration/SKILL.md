@@ -1,6 +1,6 @@
 ---
 name: db-migration
-description: Add a Supabase migration to h8-trainer (new table, column, RLS policy, RPC, admin RPC, trigger) with tests in PGlite, then push it to production and regenerate types. Use for any change under supabase/migrations or any feature that needs new data on the server.
+description: Add a Supabase migration to h8-trainer (new table, column, RLS policy, RPC, admin RPC, trigger) with tests in PGlite and types from the local database; production gets it in the next release. Use for any change under supabase/migrations or any feature that needs new data on the server.
 argument-hint: "[short_snake_name]"
 ---
 
@@ -50,20 +50,26 @@ Run the `db-reviewer` agent on the new migration and test changes. Fix what it r
 ## 5. Client side
 
 - Until types are regenerated, `db.types.ts` does not know the new table or RPC. Don't hand-edit it.
-  If the client code is needed before the push, type the call locally (e.g. `.returns<Row[]>()`) and
+  If the client code is needed before `gen:types`, type the call locally (e.g. `.returns<Row[]>()`) and
   replace it after `gen:types`.
 - Update the README section of the feature (Ukrainian), naming the migration and RPCs like the
   existing sections do.
 
-## 6. Production (only with the user's explicit OK)
-
-Ask: "Apply migration <file> to the production database with `npm run db:push`?" Then:
+## 6. Types from the local database
 
 ```bash
-npm run db:push
+npm run demo:up              # if the local Supabase is not running (needs Docker)
+npx supabase migration up    # applies the new migration locally
 npm run gen:types
 ```
 
 Commit the regenerated `src/lib/db.types.ts` separately: `chore(types): regenerate db types after <feature>`.
-If `gen:types` fails, the project may not be linked: tell the user to run
-`npx supabase login` and `npx supabase link --project-ref <ref>` (README, «База даних»).
+
+## 7. Staging and production
+
+- After the merge, the Staging workflow applies the migration to the staging database.
+- Production gets it only from the Release workflow, which the owner starts and approves (README,
+  «Реліз у production»). Never run `supabase db push` against production. Remind the owner to run
+  `npm run backup` before that release.
+- The migration runs before the new site, and phones keep the old version for a while: keep it backward
+  compatible (`supabase/CLAUDE.md`).

@@ -1,10 +1,10 @@
 name: Staging
 
-# Every push to main that passes "CI and deploy" goes to https://staging.h8-trainer.com: first the
+# Every push to main that passes "CI" goes to https://staging.h8-trainer.com: first the
 # migrations to the staging database, then the site. Production is not touched here.
 on:
   workflow_run:
-    workflows: [CI and deploy]
+    workflows: [CI]
     types: [completed]
   workflow_dispatch:
 

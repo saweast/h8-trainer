@@ -1,10 +1,18 @@
-name: CI and deploy
+name: CI
 
+# Checks every pull request and every push to main; a green run on main goes on to staging
+# (staging.yml). Production gets a build from here only when release.yml calls it with pages: true.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      pages:
+        description: Keep the build for GitHub Pages
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,21 +95,8 @@ jobs:
           else
             echo "::warning title=Google client ID not set::VITE_GOOGLE_CLIENT_ID is empty, so sign-in uses the Supabase redirect flow. Add it under Settings > Secrets and variables > Actions as a repository variable or secret (not an Environment one)."
           fi
+      # Only for a release: the exact build that passed the checks above is what goes live.
       - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: inputs.pages
         with:
           path: dist
-
-  deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

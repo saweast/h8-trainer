@@ -35,8 +35,8 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
 | `npm run typecheck` | лише type-check (застосунок, скрипти й тести БД), без збірки |
 | `npm run gen:seed` | перегенерувати seed вправ із `src/data/exercise-catalog.json` |
 | `npm run media` | завантажити й стиснути фото вправ (`-- --only=<slug>` для однієї) |
-| `npm run db:push` | застосувати нові міграції до підключеного проєкту Supabase |
-| `npm run gen:types` | оновити `src/lib/db.types.ts` зі схеми БД |
+| `npm run gen:types` | оновити `src/lib/db.types.ts` зі схеми локальної БД (Docker) |
+| `npm run backup` | копія production-бази на цей компʼютер перед релізом (розділ «Резервна копія») |
 
 ## База даних
 
@@ -44,12 +44,12 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
 `supabase/tests/db.test.ts` проганяє міграції та перевіряє ізоляцію даних, тренерський доступ,
 перенесення історії через запрошення і захист списаних тренувань.
 
-Застосувати міграції до свого проєкту:
+Після merge у `main` нові міграції сам застосовує staging, а production отримує їх лише під час релізу
+(розділ «Реліз у production»). Вручну в production їх не застосовують. Типи — з локальної БД (Docker):
 
 ```bash
-npx supabase login
-npx supabase link --project-ref <project-ref>
-npm run db:push        # = supabase db push --remote (CLI v3 без --remote цілиться в локальну БД)
+npm run demo:up               # локальний Supabase, якщо ще не запущений
+npx supabase migration up     # нові міграції в локальну БД
 npm run gen:types
 ```
 
@@ -130,7 +130,8 @@ where id = (select id from auth.users where email = '<email>');
 Каталог вправ: `src/data/exercise-catalog.json` — єдине джерело (назви uk/en/ru у застосунку + seed у БД).
 Після зміни запусти `npm run gen:seed`: він перегенеровує `20261104000004_seed_exercises.sql` для свіжих БД і
 тестів. Продакшн цю міграцію вже виконав і вдруге її не запустить, тож нові чи змінені вправи додай ще й окремою
-новою міграцією з тими самими рядками (`insert … on conflict (slug) do update`) і застосуй `npm run db:push`.
+новою міграцією з тими самими рядками (`insert … on conflict (slug) do update`): вона потрапить у production
+з наступним релізом.
 Фото — `npm run media -- --only=<slug>`. Покроково: skill `/exercise-catalog` (`.claude/skills/`).
 
 ### Улюблені вправи
@@ -202,10 +203,11 @@ npm run demo:guide              # сторінка-гайд demo/guide/index.htm
 | Для чого | перевірити зміни, дані вигадані | клієнти |
 | Хостинг | Cloudflare Workers (`wrangler.jsonc`) | GitHub Pages |
 | База | окремий проєкт Supabase | проєкт Supabase клієнтів |
-| Workflow | `.github/workflows/staging.yml` | `.github/workflows/deploy.yml` |
-| Міграції | автоматично, перед сайтом | `npm run db:push` вручну |
+| Workflow | `.github/workflows/staging.yml` | `.github/workflows/release.yml` |
+| Коли | сам, після кожного push у `main` | кнопкою, після твого схвалення |
+| Міграції | автоматично, перед сайтом | у релізі, перед сайтом |
 
-Кожен push у `main`, що пройшов «CI and deploy», іде на staging: перевірка налаштувань → збірка →
+Кожен push у `main`, що пройшов «CI», іде на staging: перевірка налаштувань → збірка →
 міграції → сайт. Запустити вручну: Actions → Staging → Run workflow.
 
 Збірка staging (`npm run build:staging`, режим Vite `staging`) має позначку STAGING на кожному екрані,
@@ -242,12 +244,55 @@ Actions → **Staging data** → Run workflow повертає сім тесто
 
 Проєкт на тарифі Free засинає після тижня без активності: віднови його в Supabase і перезапусти workflow.
 
-## Деплой production
+## Реліз у production
 
-`.github/workflows/deploy.yml` на кожен push у `main`: lint → test → build → GitHub Pages.
-У репозиторії: Settings → Pages → Source: **GitHub Actions**; Settings → Secrets → Actions:
-`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`; Settings → Variables → Actions: `VITE_GOOGLE_CLIENT_ID`
-(необовʼязково, вмикає кнопку Google Identity Services замість редиректу через Supabase).
+Push у `main` production не змінює: `.github/workflows/ci.yml` лише перевіряє (lint → test → build → e2e), а
+staging оновлюється сам. Клієнти отримують нову версію тільки кнопкою (`.github/workflows/release.yml`):
+
+1. Перевір зміни на staging.
+2. Якщо в релізі є нові міграції, зроби копію бази: `npm run backup` (нижче).
+3. Actions → **Release** → Run workflow, гілка `main`.
+4. Перший крок пише підсумок: що зміниться відносно версії, яка зараз на сайті, які міграції виконаються і чи
+   пройшов цей коміт staging. Після тих самих перевірок, що в CI, запуск чекає на схвалення:
+   Review deployments → production → Approve and deploy.
+5. Далі міграції в production-базу → сайт на GitHub Pages → тег версії `vРРРР.ММ.ДД` з описом змін (Releases).
+
+Якщо крок падає, наступні не виконуються: сайт не виходить без своїх міграцій. `scripts/production-guard.mjs`
+зупиняє реліз, якщо адреса сайту чи бази — не production-проєкт.
+
+Міграції виконуються до сайту, а телефони ще якийсь час працюють зі старою версією (service worker оновлює
+застосунок при наступному запуску). Тому міграція не має ламати попередню версію: спершу додай нове (колонку,
+функцію), а старе прибери наступним релізом, коли його вже ніщо не використовує.
+
+Налаштування в репозиторії:
+
+- Settings → Environments → **production**: Required reviewers — ти, Prevent self-review — вимкнено,
+  Deployment branches — лише `main`. Secret `PRODUCTION_DB_URL`: рядок **Session pooler** production-проєкту
+  з паролем бази (спецсимволи закодовані, як для staging).
+- Settings → Pages → Source: **GitHub Actions** (середовище `github-pages` GitHub створює сам).
+- Settings → Secrets and variables → Actions (рівень репозиторію): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+  і необовʼязково `VITE_GOOGLE_CLIENT_ID` (кнопка Google Identity Services замість редиректу через Supabase).
+  З ними CI і реліз збирають production-сайт.
 
 Сайт живе в корені власного домену **h8-trainer.com** (Settings → Pages → Custom domain), тому `base` у
 `vite.config.ts` — `/`. Старі адреси `saweast.github.io/h8-trainer/…` GitHub перенаправляє на домен.
+
+### Резервна копія
+
+Supabase Free сам копій не робить. `npm run backup` (потрібні запущений Docker і `npx supabase login`)
+зберігає production-базу в `~/h8-backups/<дата_час>/`: `roles.sql`, `schema.sql`, `data.sql`. У копії імена,
+e-mail і тренування клієнтів, тому вона лишається лише на цьому компʼютері, поза репозиторієм, з доступом
+тільки для тебе. Нікуди її не завантажуй: репозиторій і логи CI публічні, тож у GitHub копія не робиться.
+Старі копії видаляй. Потренуватися на локальній БД: `npm run backup -- --local`. Попередження pg_dump про
+circular foreign-key у `plans` очікуване: `data.sql` вимикає ці перевірки на час відновлення.
+
+Відновлення — у новий порожній проєкт Supabase (потрібен `psql`):
+
+```bash
+psql --single-transaction --variable ON_ERROR_STOP=1 \
+  --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql \
+  --dbname "<рядок Session pooler нового проєкту>"
+```
+
+Історія міграцій (`supabase_migrations`) у копію не входить: перед першим релізом у відновлений проєкт
+познач їх застосованими (`npx supabase migration repair --status applied <версія>`).

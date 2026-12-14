@@ -1,17 +1,18 @@
 // Stops a staging build or migration that would touch the production database. Used by the Vite
-// staging build (vite.config.ts) and, run directly, by .github/workflows/staging.yml.
+// staging build (vite.config.ts) and, run directly, by .github/workflows/staging.yml. Its checks of a
+// connection string are shared with scripts/production-guard.mjs.
 // Messages never include the values themselves: CI logs of this repository are public.
 import { fileURLToPath } from 'node:url'
 
 /** The project behind h8-trainer.com. Not a secret: its address ships in the site's JavaScript. */
 export const PRODUCTION_REF = 'thdjnetzetkoznsbguyz'
 
-const API_URL = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/
+export const API_URL = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/
 // Session pooler only: the direct host is IPv6-only, which GitHub's runners can't reach, and the
 // transaction pooler (port 6543) is not meant for migrations.
-const POOLER_URL = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]{20}):[^@/?#\s]+@[a-z0-9.-]+\.pooler\.supabase\.com:5432\/postgres(?:\?\S*)?$/
+export const POOLER_URL = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]{20}):[^@/?#\s]+@[a-z0-9.-]+\.pooler\.supabase\.com:5432\/postgres(?:\?\S*)?$/
 // Supabase copies the string with [YOUR-PASSWORD] or [YOUR-DATABASE-PASSWORD] in it.
-const PASSWORD_PLACEHOLDER = /\[YOUR-[A-Z-]*PASSWORD\]/i
+export const PASSWORD_PLACEHOLDER = /\[YOUR-[A-Z-]*PASSWORD\]/i
 
 /**
  * What is wrong with the values a staging site would be built from; empty when they are safe.
@@ -35,24 +36,25 @@ export function stagingSiteProblems({ url, anonKey }) {
  * Names the copy-paste mistake: GitHub never shows a saved secret again, so "wrong format" alone leaves
  * the reader guessing.
  * @param {string} dbUrl
+ * @param {string} name of the secret, as the reader sees it in GitHub
  */
-function databaseUrlMistake(dbUrl) {
+export function databaseUrlMistake(dbUrl, name = 'STAGING_DB_URL') {
   if (!dbUrl.includes('://')) {
     return (
-      'STAGING_DB_URL is not a connection string. It looks like only the password was saved: paste the whole ' +
+      `${name} is not a connection string. It looks like only the password was saved: paste the whole ` +
       'Session pooler string, from postgresql:// to /postgres, with the password inside it'
     )
   }
-  if (/^[\s"'`]|[\s"'`]$/.test(dbUrl)) return 'STAGING_DB_URL has a space, line break or quote around it, remove it'
-  if (!/^postgres(?:ql)?:\/\//.test(dbUrl)) return 'STAGING_DB_URL must start with postgresql://, remove what is before it'
+  if (/^[\s"'`]|[\s"'`]$/.test(dbUrl)) return `${name} has a space, line break or quote around it, remove it`
+  if (!/^postgres(?:ql)?:\/\//.test(dbUrl)) return `${name} must start with postgresql://, remove what is before it`
   if (/@db\.[a-z0-9]+\.supabase\.co\b/.test(dbUrl)) {
-    return 'STAGING_DB_URL is the Direct connection, which GitHub cannot reach: choose Session pooler in Supabase > Connect'
+    return `${name} is the Direct connection, which GitHub cannot reach: choose Session pooler in Supabase > Connect`
   }
   if (/\.pooler\.supabase\.com:6543\b/.test(dbUrl)) {
-    return 'STAGING_DB_URL is the Transaction pooler (port 6543): choose Session pooler (port 5432) in Supabase > Connect'
+    return `${name} is the Transaction pooler (port 6543): choose Session pooler (port 5432) in Supabase > Connect`
   }
   return (
-    'STAGING_DB_URL must look like postgresql://postgres.<project-ref>:<password>@<host>.pooler.supabase.com:5432/postgres; ' +
+    `${name} must look like postgresql://postgres.<project-ref>:<password>@<host>.pooler.supabase.com:5432/postgres; ` +
     'if the password has @ / # or ?, write them as %40 %2F %23 %3F'
   )
 }

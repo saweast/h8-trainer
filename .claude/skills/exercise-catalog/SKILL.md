@@ -69,4 +69,4 @@ npx vitest run scripts/exercise-media.test.ts scripts/catalog-defaults.test.ts s
 ```
 
 Then `/verify-mobile` on the exercises page and the exercise guide. Commit as
-`feat(exercises): <name> in the catalog`. Push to production (`npm run db:push`) only with the user's OK.
+`feat(exercises): <name> in the catalog`. Production gets it with the next release, which the owner starts (Actions → Release).

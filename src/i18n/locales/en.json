@@ -457,7 +457,7 @@
       "copied": "Copied",
       "copyError": "Couldn't copy",
       "step1": "Add the JSON line to src/data/exercise-catalog.json, photos to public/exercise-photos/<slug>/, then run npm run gen:seed.",
-      "step2": "Create a new migration with the SQL and apply it: npm run db:push. Users' exercises stay as they are.",
+      "step2": "Create a new migration with the SQL: it reaches production with the next release. Users' exercises stay as they are.",
       "similarTitle": "Similar catalog exercises"
     },
     "quality": {
