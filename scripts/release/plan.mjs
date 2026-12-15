@@ -1,9 +1,9 @@
 // First job of .github/workflows/release.yml: picks the version tag and writes the summary the owner
 // reads before approving: what changes on h8-trainer.com since the live version, which migrations will
 // run on the production database, and whether this commit has passed staging. Needs no secrets.
-import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { api, databaseVersion, git, isAncestor, liveVersion, releases } from './versions.mjs'
 
 const SEED = 'supabase/migrations/20261104000004_seed_exercises.sql'
 
@@ -82,37 +82,15 @@ export function summary({ tag, sha, live, commits, migrations, staging }) {
   return lines.join('\n') + '\n'
 }
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
-
 async function main() {
-  const repo = process.env.GITHUB_REPOSITORY
   const sha = process.env.GITHUB_SHA || git('rev-parse', 'HEAD')
-  const headers = { accept: 'application/vnd.github+json' }
-  if (process.env.GH_TOKEN) headers.authorization = `Bearer ${process.env.GH_TOKEN}`
-  const api = async (path) => {
-    const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, { headers })
-    if (!res.ok) throw new Error(`GitHub API ${path}: ${res.status}`)
-    return res.json()
-  }
-
-  // What GitHub Pages serves now: the newest deployment whose latest status is a success.
-  let live = null
-  for (const d of await api('deployments?environment=github-pages&per_page=20')) {
-    const [status] = await api(`deployments/${d.id}/statuses?per_page=1`)
-    if (status?.state === 'success') {
-      live = { sha: d.sha, at: d.created_at }
-      break
-    }
-  }
+  const live = await liveVersion()
   // A live commit that is not in main's history (an old force push) leaves nothing to compare with.
-  let known = false
-  try {
-    known = Boolean(live) && execFileSync('git', ['cat-file', '-t', live.sha], { encoding: 'utf8', stdio: 'pipe' }).trim() === 'commit'
-  } catch {
-    known = false
-  }
+  const known = Boolean(live) && isAncestor(live.sha, sha)
   const commits = known ? git('log', '--no-merges', '--format=%s', `${live.sha}..${sha}`).split('\n').filter(Boolean) : null
-  const migrations = known ? migrationChanges(git('diff', '--name-status', live.sha, sha, '--', 'supabase/migrations')) : null
+  // After a rollback the database is ahead of the live site: its migrations are not new.
+  const database = known ? databaseVersion(live.sha, releases()) : null
+  const migrations = database ? migrationChanges(git('diff', '--name-status', database, sha, '--', 'supabase/migrations')) : null
 
   const runs = (await api(`actions/workflows/staging.yml/runs?head_sha=${sha}&per_page=10`)).workflow_runs
   const ok = runs.find((r) => r.conclusion === 'success')

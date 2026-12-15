@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { productionProblems } from './production-guard.mjs'
+import { productionProblems, productionSiteProblems } from './production-guard.mjs'
 import { PRODUCTION_REF } from './staging-guard.mjs'
 
 const url = `https://${PRODUCTION_REF}.supabase.co`
@@ -32,5 +32,21 @@ describe('productionProblems', () => {
       expect.stringContaining('PRODUCTION_DB_URL is the Transaction pooler'),
     ])
     expect(productionProblems({ url })).toEqual(['PRODUCTION_DB_URL is missing'])
+  })
+})
+
+describe('productionSiteProblems', () => {
+  it('needs no database address, only the production site values', () => {
+    expect(productionSiteProblems({ url, anonKey: 'sb_publishable_x' })).toEqual([])
+    expect(productionSiteProblems({ url: `https://${STAGING}.supabase.co`, anonKey: 'sb_publishable_x' })).toEqual([
+      expect.stringContaining('VITE_SUPABASE_URL is not the production project'),
+    ])
+    expect(productionSiteProblems({})).toHaveLength(2)
+  })
+
+  it('never builds a secret key into the site, and does not repeat it', () => {
+    const [problem] = productionSiteProblems({ url, anonKey: 'sb_secret_x' })
+    expect(problem).toContain('publishable')
+    expect(problem).not.toContain('sb_secret_x')
   })
 })

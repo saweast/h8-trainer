@@ -82,6 +82,11 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   migrations (`PRODUCTION_DB_URL`, checked by `scripts/production-guard.mjs`), the site and a `vYYYY.MM.DD`
   tag. Never run `supabase db push` against production from here. Backups (`npm run backup`) stay on the
   owner's computer: never in CI or as an artifact (the repository is public).
+- **Rollback** (`.github/workflows/rollback.yml`, started and approved by the owner): builds an earlier release
+  tag again and publishes only the site, so the previous version must work with the newer database and with
+  data the newer version cached on phones. `version.json` on the site, written by both workflows, is the only
+  reliable record of what is live (`scripts/release/versions.mjs`): GitHub's deployment list names the commit of
+  `main` the workflow ran on.
 - **Offline cache** (`src/lib/queryClient.ts`, localStorage `h8.query-cache`): changing the shape of cached
   data needs `upgradeCachedData` (added fields) or a `BUSTER` bump (which also drops queued writes). Maps and
   Sets survive only through the `FORMAT` encoding. Query keys starting with `admin` are never persisted.

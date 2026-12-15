@@ -1,0 +1,125 @@
+name: Rollback
+
+# Brings an earlier release back to https://h8-trainer.com when the live one is broken: Actions > Rollback >
+# Run workflow (branch main). Order: a summary of what changes > the old version is built again > the owner's
+# approval > the site. The database and main are not touched, so the fix still has to go through main.
+run-name: Rollback to ${{ inputs.version || 'the previous version' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release to bring back, e.g. v2026.12.14. Empty: the one before the live version'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Shared with release.yml, so the two never publish over each other. A release that waits for approval
+  # holds this too: reject or cancel it first.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error title=Wrong branch::Rollback runs from main only. Choose 'Branch: main' in Run workflow and write the version in the field."
+          exit 1
+      - uses: actions/checkout@v5
+        with:
+          # Tags and the history between the two versions.
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        name: What this rollback changes
+        run: node scripts/release/rollback.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+
+  # The code and the packages of the old version, with today's public Supabase settings. Its tests passed
+  # when it was released, so they are not repeated here: a broken site should not wait for them.
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID || vars.VITE_GOOGLE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Without the settings the site builds in demo mode and looks fine, with made-up data.
+      - name: Refuse a build without the production database
+        run: |
+          if ! grep -rqF "$VITE_SUPABASE_URL" dist/assets; then
+            echo "::error title=Not a production build::The built site does not use VITE_SUPABASE_URL."
+            exit 1
+          fi
+      # See "Stamp the build" in ci.yml.
+      - name: Stamp the build
+        run: printf '{"sha":"%s","at":"%s","run":"%s"}\n' "$SHA" "$(date -u +%FT%TZ)" "$GITHUB_RUN_ID" > dist/version.json
+        env:
+          SHA: ${{ needs.plan.outputs.sha }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  # Waits for the owner, like a release does (Settings > Environments > production). After the build, so the
+  # site changes within a minute of the approval.
+  approve:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    environment: production
+    steps:
+      - run: echo "Approved, publishing $TAG."
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+
+  site:
+    needs: [plan, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Wait until the site serves this version
+        run: node scripts/release/confirm-live.mjs
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
