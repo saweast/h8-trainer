@@ -110,6 +110,9 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
 - `index.html` keeps static links to `/terms.html` and `/privacy.html` (Google OAuth brand check reads them).
 - `base` is `/` (custom domain). **A missing file is not a 404:** Cloudflare answers it with `index.html` and status
   200 (deep links need that), so check the content type before caching a response (`sw/service-worker.js`).
+- **Response headers** (`scripts/site-headers.mjs` → `dist/_headers`): a new outside address (script, image, request,
+  frame) must be added to its Content-Security-Policy, which is Report-Only for now. Never add `_headers` to `public/`
+  or `staging/`, or a long cache for `/assets/*`. Phones keep the headers `index.html` was saved with.
 - i18n: every key in all three locales. uk/ru plurals `_one/_few/_many/_other`, en `_one/_other`. The Russian
   file must not contain Ukrainian letters. A Stop hook checks key parity.
 

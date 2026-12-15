@@ -5,7 +5,23 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { configDefaults } from 'vitest/config'
+import { siteHeaders } from './scripts/site-headers.mjs'
 import { stagingSiteProblems } from './scripts/staging-guard.mjs'
+
+/** Emits _headers: the response headers Cloudflare adds to every file (scripts/site-headers.mjs). */
+function responseHeaders(): Plugin {
+  let source = ''
+  return {
+    name: 'h8-response-headers',
+    apply: 'build',
+    configResolved(config) {
+      source = siteHeaders({ supabaseUrl: config.env.VITE_SUPABASE_URL, staging: config.mode === 'staging' })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: '_headers', source })
+    },
+  }
+}
 
 /**
  * Emits sw.js (sw/service-worker.js) with the list of this build's files, so the app opens in the
@@ -25,10 +41,20 @@ function offlineShell(): Plugin {
         .map((d) => path.relative(path.resolve(import.meta.dirname, 'public'), path.join(d.parentPath, d.name)))
         .filter((f) => !f.startsWith('exercise-photos'))
       if (!files.includes('index.html')) this.error('offline shell: index.html missing from the bundle')
-      const urls = [...new Set([...files, ...publicFiles])].map((f) => `/${f}`).sort()
-      const html = bundle['index.html']
-      const indexSource = html?.type === 'asset' ? String(html.source) : ''
-      const version = createHash('sha256').update(urls.join('\n')).update(indexSource).digest('hex').slice(0, 12)
+      const text = (file: string) => {
+        const asset = bundle[file]
+        return asset?.type === 'asset' ? String(asset.source) : ''
+      }
+      // _headers is an instruction for Cloudflare, not a file of the site: asking for it returns index.html,
+      // and the worker refuses to install with a page in place of a file.
+      const urls = [...new Set([...files, ...publicFiles])].filter((f) => f !== '_headers').map((f) => `/${f}`).sort()
+      // Phones open the saved index.html with the headers it was saved with, so new headers are a new version too.
+      const version = createHash('sha256')
+        .update(urls.join('\n'))
+        .update(text('index.html'))
+        .update(text('_headers'))
+        .digest('hex')
+        .slice(0, 12)
       const source = readFileSync(path.resolve(import.meta.dirname, 'sw/service-worker.js'), 'utf8')
       this.emitFile({
         type: 'asset',
@@ -70,7 +96,7 @@ function stagingSite(): Plugin {
 export default defineConfig({
   // Served from the root of h8-trainer.com.
   base: '/',
-  plugins: [react(), tailwindcss(), offlineShell(), stagingSite()],
+  plugins: [react(), tailwindcss(), responseHeaders(), offlineShell(), stagingSite()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

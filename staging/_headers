@@ -1,3 +1,0 @@
-# Cloudflare response headers: keep the test site out of search results.
-/*
-  X-Robots-Tag: noindex, nofollow
