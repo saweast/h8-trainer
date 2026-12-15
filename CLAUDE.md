@@ -96,7 +96,8 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   production project; never weaken it. Staging-only UI goes behind `isStaging` (`src/lib/appEnv.ts`), files
   that replace `public/` ones live in `staging/`. `.env.local` must hold staging keys, never production.
   Test people (`*@demo.h8`) are reset by the "Staging data" workflow (`scripts/staging/seed.mjs`); their
-  history is the demo-video seed, so a change in `scripts/demo/seed.mjs` shows up in both.
+  history is the demo-video seed, so a change in `scripts/demo/seed.mjs` shows up in both. "Staging keep awake"
+  signs in as one of them every day so that Supabase does not pause the project (`scripts/staging/keep-awake.mjs`).
 - Demo mode: `supabase` is `null` without env vars; every query must stay behind an `enabled` guard.
 - Feature flags in `src/lib/features.ts`: `isStaging` shows a feature on staging only, `true` also to clients with the
   next release (achievements and leaderboards are currently staging only).

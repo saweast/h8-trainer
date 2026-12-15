@@ -1,0 +1,40 @@
+name: Staging keep awake
+
+# Supabase pauses a Free project after a week with too little activity. Once a day a test person signs in
+# on staging and reads a few tables, so the test site is there when it is needed. Production is not touched.
+on:
+  schedule:
+    # Not on the hour, when GitHub delays or drops scheduled runs.
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Not in the "staging" group on purpose: a run waiting there would push out a waiting deploy.
+concurrency:
+  group: staging-keep-awake
+  cancel-in-progress: false
+
+jobs:
+  read:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: staging
+      # Only the values are needed: a daily "deployment" would bury the real ones.
+      deployment: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Sign in as a test person and read a few tables
+        run: node scripts/staging/keep-awake.mjs
+        env:
+          VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY }}
+          STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
