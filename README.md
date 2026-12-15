@@ -291,8 +291,9 @@ staging оновлюється сам. Клієнти отримують нов�
 
 Налаштування в Cloudflare (зона `h8-trainer.com`):
 
-- Домен до Worker `h8-trainer` привʼязує сам реліз (`routes` у `wrangler.production.jsonc`) і замінює DNS-записи,
-  які були в цього імені.
+- Домен привʼязаний до Worker `h8-trainer` (`routes` у `wrangler.production.jsonc`). Якщо колись доведеться
+  привʼязувати знову, спершу видали в DNS старі записи `A`, `AAAA` чи `CNAME` цього імені, інакше реліз упаде з
+  кодом 100117. Записи `MX` і `TXT` не чіпай: це пошта й підтвердження домену в Google.
 - SSL/TLS → Edge Certificates → **Always Use HTTPS**: увімкнено.
 - `www`: Rules → Redirect Rules → шаблон «Redirect from WWW to root», а в DNS запис `A` `www` → `192.0.2.0`, Proxied.
 - Обидва токени (staging і production) мають доступ до всіх Workers акаунта, тому staging і production розділяють

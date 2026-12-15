@@ -12,7 +12,8 @@
     "not_found_handling": "single-page-application",
     "html_handling": "none"
   },
-  // In CI wrangler replaces the DNS records this name already has, so the first release moves the domain here.
+  // Attached to the Worker since v2026.12.16. A name that still has A, AAAA or CNAME records of another host is
+  // refused (code 100117): delete them in Cloudflare > DNS first.
   "routes": [{ "pattern": "h8-trainer.com", "custom_domain": true }],
   // The domain is the only address: sign-in and the data saved on phones belong to that origin.
   "workers_dev": false,
