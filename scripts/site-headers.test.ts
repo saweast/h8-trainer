@@ -27,7 +27,7 @@ function parse(text: string) {
 const headersOf = (text: string) => Object.fromEntries(parse(text)[0].headers)
 const policyOf = (text: string): Record<string, string[]> =>
   Object.fromEntries(
-    headersOf(text)['Content-Security-Policy-Report-Only'].split('; ').map((directive) => {
+    headersOf(text)['Content-Security-Policy'].split('; ').map((directive) => {
       const [name, ...sources] = directive.split(' ')
       return [name, sources]
     }),
@@ -122,6 +122,10 @@ describe('siteHeaders', () => {
     const policy = policyOf(text)
     expect(policy['script-src'].join(' ')).not.toMatch(/unsafe|\*|data:|blob:/)
     expect(policy['connect-src'].join(' ')).not.toContain('*')
+  })
+
+  it('blocks, not only reports', () => {
+    expect(text).not.toMatch(/report-only/i)
   })
 
   it('works without Supabase (demo mode)', () => {
