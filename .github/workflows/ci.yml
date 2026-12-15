@@ -95,6 +95,11 @@ jobs:
           else
             echo "::warning title=Google client ID not set::VITE_GOOGLE_CLIENT_ID is empty, so sign-in uses the Supabase redirect flow. Add it under Settings > Secrets and variables > Actions as a repository variable or secret (not an Environment one)."
           fi
+      # https://h8-trainer.com/version.json says which commit the site serves (scripts/release/versions.mjs).
+      # Added after the build, so it is not in the service worker's list and phones never keep an old copy.
+      - name: Stamp the build
+        if: inputs.pages
+        run: printf '{"sha":"%s","at":"%s","run":"%s"}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" "$GITHUB_RUN_ID" > dist/version.json
       # Only for a release: the exact build that passed the checks above is what goes live.
       - uses: actions/upload-pages-artifact@v4
         if: inputs.pages

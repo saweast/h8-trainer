@@ -1,6 +1,7 @@
 name: Release
 
-# The only way to update https://h8-trainer.com: Actions > Release > Run workflow (branch main).
+# The only way to put a new version on https://h8-trainer.com: Actions > Release > Run workflow (branch main).
+# To bring back an older one, see rollback.yml.
 # Order: a summary of what changes > the same checks as CI > the owner's approval > new migrations on
 # the production database > the site > a version tag with release notes. A failed step stops
 # everything after it, so the site never goes out without its migrations.
@@ -78,10 +79,11 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.PRODUCTION_DB_URL }}
 
   site:
-    needs: migrations
+    needs: [plan, migrations]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -91,6 +93,13 @@ jobs:
       # The build the checks job tested, with the production Supabase project.
       - id: deployment
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Wait until the site serves this build
+        run: node scripts/release/confirm-live.mjs
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
 
   tag:
     needs: [plan, site]
