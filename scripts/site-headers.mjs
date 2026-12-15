@@ -6,13 +6,9 @@
 // and wrangler's parser for Pages drops the first of two blocks with the same path.
 
 /**
- * Report-Only: browsers write what the policy would block to the console and block nothing. To enforce it,
- * change this to 'Content-Security-Policy' after Google sign-in and an exercise video worked on staging
- * without a CSP message in the console.
+ * Everything the app loads. Browsers block any other address, and only on the published site: the dev server
+ * and the e2e tests don't send these headers, so a new outside address works there without a line here.
  */
-const CSP_HEADER = 'Content-Security-Policy-Report-Only'
-
-/** Everything the app loads. A new outside address has to be added here, or the browser will block it. */
 const policy = (supabaseOrigin) => ({
   'default-src': ["'self'"],
   // Google's sign-in button (src/features/auth/googleIdentity.ts). These /gsi/ addresses are the ones its
@@ -47,9 +43,9 @@ export function siteHeaders({ supabaseUrl, staging }) {
     // The default of today's browsers, written down for the older ones: other sites see only the domain, never
     // an address with an invite code. Not stricter, YouTube refuses to play without a referrer.
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    // Enforced from the start, unlike frame-ancestors in the policy below.
+    // For browsers that don't know frame-ancestors, which says the same in the policy below.
     'X-Frame-Options': 'DENY',
-    [CSP_HEADER]: csp,
+    'Content-Security-Policy': csp,
     ...(staging ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
   }
   return ['/*', ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`), ''].join('\n')
