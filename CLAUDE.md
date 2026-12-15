@@ -99,7 +99,8 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   history is the demo-video seed, so a change in `scripts/demo/seed.mjs` shows up in both. "Staging keep awake"
   signs in as one of them every day so that Supabase does not pause the project (`scripts/staging/keep-awake.mjs`).
 - Demo mode: `supabase` is `null` without env vars; every query must stay behind an `enabled` guard.
-- Feature flags in `src/lib/features.ts` (achievements and leaderboards are currently off).
+- Feature flags in `src/lib/features.ts`: `isStaging` shows a feature on staging only, `true` also to clients with the
+  next release (achievements and leaderboards are currently staging only).
 - `index.html` keeps static links to `/terms.html` and `/privacy.html` (Google OAuth brand check reads them).
 - `base` is `/` (custom domain); `build` copies `index.html` to `404.html` for deep links on Pages.
 - i18n: every key in all three locales. uk/ru plurals `_one/_few/_many/_other`, en `_one/_other`. The Russian
