@@ -1,7 +1,7 @@
 name: CI
 
 # Checks every pull request and every push to main; a green run on main goes on to staging
-# (staging.yml). Production gets a build from here only when release.yml calls it with pages: true.
+# (staging.yml). Production gets a build from here only when release.yml calls it with release: true.
 on:
   push:
     branches: [main]
@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      pages:
-        description: Keep the build for GitHub Pages
+      release:
+        description: Keep the build for the release
         type: boolean
         default: false
 
@@ -98,10 +98,14 @@ jobs:
       # https://h8-trainer.com/version.json says which commit the site serves (scripts/release/versions.mjs).
       # Added after the build, so it is not in the service worker's list and phones never keep an old copy.
       - name: Stamp the build
-        if: inputs.pages
+        if: inputs.release
         run: printf '{"sha":"%s","at":"%s","run":"%s"}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" "$GITHUB_RUN_ID" > dist/version.json
       # Only for a release: the exact build that passed the checks above is what goes live.
-      - uses: actions/upload-pages-artifact@v4
-        if: inputs.pages
+      - uses: actions/upload-artifact@v4
+        if: inputs.release
         with:
+          name: site
           path: dist
+          if-no-files-found: error
+          # As long as a run may wait for the owner's approval.
+          retention-days: 30

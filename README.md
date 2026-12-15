@@ -3,7 +3,7 @@
 Mobile-first журнал тренувань для залу і тренерів: тренажер → вага → повтори, прогрес і рекорди,
 шаблони й програми, клієнти тренера з пакетами тренувань і абонементами.
 
-**Стек:** Vite + React 19 + TypeScript · Tailwind CSS v4 + shadcn/ui (Radix) · Supabase (Postgres, Google Auth, RLS) · GitHub Pages.
+**Стек:** Vite + React 19 + TypeScript · Tailwind CSS v4 + shadcn/ui (Radix) · Supabase (Postgres, Google Auth, RLS) · Cloudflare Workers (хостинг).
 
 ## Локальний запуск
 
@@ -27,7 +27,7 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
 | Команда | Що робить |
 | --- | --- |
 | `npm run dev` | dev-сервер |
-| `npm run build` | type-check + збірка в `dist/` (+ `404.html` для deep links на Pages) |
+| `npm run build` | type-check + збірка в `dist/` |
 | `npm run build:staging` | те саме для staging.h8-trainer.com (розділ «Середовища») |
 | `npm test` | Vitest: утиліти + міграції й RLS у PGlite (Postgres у WASM, без Docker) |
 | `npm run test:e2e` | Playwright: smoke-тести з `e2e/` на екрані телефона (375 × 812) у демо-режимі, без Supabase; сам запускає dev-сервер на порту 5176. Перед першим запуском: `npx playwright install chromium` |
@@ -201,7 +201,7 @@ npm run demo:guide              # сторінка-гайд demo/guide/index.htm
 | --- | --- | --- |
 | Адреса | https://staging.h8-trainer.com | https://h8-trainer.com |
 | Для чого | перевірити зміни, дані вигадані | клієнти |
-| Хостинг | Cloudflare Workers (`wrangler.jsonc`) | GitHub Pages |
+| Хостинг | Cloudflare Workers (`wrangler.jsonc`) | Cloudflare Workers (`wrangler.production.jsonc`) |
 | База | окремий проєкт Supabase | проєкт Supabase клієнтів |
 | Workflow | `.github/workflows/staging.yml` | `.github/workflows/release.yml` |
 | Коли | сам, після кожного push у `main` | кнопкою, після твого схвалення |
@@ -266,13 +266,13 @@ staging оновлюється сам. Клієнти отримують нов�
 4. Перший крок пише підсумок: що зміниться відносно версії, яка зараз на сайті, які міграції виконаються і чи
    пройшов цей коміт staging. Після тих самих перевірок, що в CI, запуск чекає на схвалення:
    Review deployments → production → Approve and deploy.
-5. Далі міграції в production-базу → сайт на GitHub Pages → перевірка, що сайт справді віддає нову збірку → тег
+5. Далі міграції в production-базу → сайт на Cloudflare → перевірка, що сайт справді віддає нову збірку → тег
    версії `vРРРР.ММ.ДД` з описом змін (Releases).
 
 Який коміт зараз на сайті, видно на https://h8-trainer.com/version.json.
 
 Якщо крок падає, наступні не виконуються: сайт не виходить без своїх міграцій. `scripts/production-guard.mjs`
-зупиняє реліз, якщо адреса сайту чи бази — не production-проєкт.
+зупиняє реліз ще до міграцій, якщо адреса сайту чи бази — не production-проєкт або бракує доступу до Cloudflare.
 
 Міграції виконуються до сайту, а телефони ще якийсь час працюють зі старою версією (service worker оновлює
 застосунок при наступному запуску). Тому міграція не має ламати попередню версію: спершу додай нове (колонку,
@@ -282,14 +282,28 @@ staging оновлюється сам. Клієнти отримують нов�
 
 - Settings → Environments → **production**: Required reviewers — ти, Prevent self-review — вимкнено,
   Deployment branches — лише `main`. Secret `PRODUCTION_DB_URL`: рядок **Session pooler** production-проєкту
-  з паролем бази (спецсимволи закодовані, як для staging).
-- Settings → Pages → Source: **GitHub Actions** (середовище `github-pages` GitHub створює сам).
+  з паролем бази (спецсимволи закодовані, як для staging). Secret `CLOUDFLARE_API_TOKEN`: окремий від staging
+  токен за тим самим шаблоном (Edit Cloudflare Workers, зона `h8-trainer.com`). Variable `CLOUDFLARE_ACCOUNT_ID`:
+  те саме значення, що для staging.
 - Settings → Secrets and variables → Actions (рівень репозиторію): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
   і необовʼязково `VITE_GOOGLE_CLIENT_ID` (кнопка Google Identity Services замість редиректу через Supabase).
   З ними CI і реліз збирають production-сайт.
 
-Сайт живе в корені власного домену **h8-trainer.com** (Settings → Pages → Custom domain), тому `base` у
-`vite.config.ts` — `/`. Старі адреси `saweast.github.io/h8-trainer/…` GitHub перенаправляє на домен.
+Налаштування в Cloudflare (зона `h8-trainer.com`):
+
+- Домен до Worker `h8-trainer` привʼязує сам реліз (`routes` у `wrangler.production.jsonc`) і замінює DNS-записи,
+  які були в цього імені.
+- SSL/TLS → Edge Certificates → **Always Use HTTPS**: увімкнено.
+- `www`: Rules → Redirect Rules → шаблон «Redirect from WWW to root», а в DNS запис `A` `www` → `192.0.2.0`, Proxied.
+- Обидва токени (staging і production) мають доступ до всіх Workers акаунта, тому staging і production розділяють
+  лише назви в конфігах. Їх перевіряє `scripts/hosting.test.ts`.
+
+Сайт живе в корені домену, тому `base` у `vite.config.ts` — `/`. Раніше він був на GitHub Pages. Pages у
+налаштуваннях репозиторію не вимикай: саме він перенаправляє старі адреси `saweast.github.io/h8-trainer/…` на домен.
+
+На адресу, для якої немає файла, Cloudflare відповідає `index.html` зі статусом 200: так відкриваються посилання
+всередину застосунку. Але так само він відповість на відсутнє фото чи скрипт, тому `sw/service-worker.js` перевіряє
+тип відповіді, перш ніж зберегти її на телефоні.
 
 ### Відкат
 
@@ -307,10 +321,9 @@ staging оновлюється сам. Клієнти отримують нов�
 
 Телефони отримують стару версію так само, як нову: при першому запуску вона завантажується, з другого працює.
 
-GitHub Pages іноді відповідає «успішно» на другу публікацію з того самого коміту, але лишає старі файли
-([deploy-pages#383](https://github.com/actions/deploy-pages/issues/383)). Тому останній крок чекає, поки
-`version.json` на сайті буде саме з цього запуску. Якщо він червоний («The site did not change»), змердж будь-який PR
-у `main` і запусти відкат ще раз.
+Останній крок чекає, поки `version.json` на сайті буде саме з цього запуску. Якщо він червоний («The site did not
+change»), перевір у Cloudflare, що домен належить Worker `h8-trainer` (Workers & Pages → h8-trainer → Settings →
+Domains & Routes), і перезапусти цей крок (Re-run failed jobs).
 
 ### Резервна копія
 

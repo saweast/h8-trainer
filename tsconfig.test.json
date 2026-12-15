@@ -6,5 +6,5 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["scripts/**/*.ts", "supabase/tests/**/*.ts"]
+  "include": ["scripts/**/*.ts", "supabase/tests/**/*.ts", "sw/**/*.ts"]
 }

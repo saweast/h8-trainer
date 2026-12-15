@@ -1,0 +1,20 @@
+// Cloudflare hosting of https://h8-trainer.com, published only by .github/workflows/release.yml and rollback.yml.
+// Staging has its own file, wrangler.jsonc, so a plain `wrangler deploy` never reaches clients. The assets
+// settings are the same in both (scripts/hosting.test.ts): what was checked on staging is what goes live.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "h8-trainer",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Reasons in wrangler.jsonc. The first one also answers a missing file with index.html and status 200:
+    // sw/service-worker.js checks for that.
+    "not_found_handling": "single-page-application",
+    "html_handling": "none"
+  },
+  // In CI wrangler replaces the DNS records this name already has, so the first release moves the domain here.
+  "routes": [{ "pattern": "h8-trainer.com", "custom_domain": true }],
+  // The domain is the only address: sign-in and the data saved on phones belong to that origin.
+  "workers_dev": false,
+  "preview_urls": false
+}

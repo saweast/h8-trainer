@@ -1,5 +1,6 @@
 // Stops a release (.github/workflows/release.yml) whose site or database settings are not the production
-// project's, so production migrations can never land on staging or on a mistyped project. A rollback
+// project's, so production migrations can never land on staging or on a mistyped project, and one that could
+// not publish the site after them. A rollback
 // (rollback.yml) publishes only the site, so it checks only the site's settings.
 // Messages never include the values themselves: CI logs of this repository are public.
 import { fileURLToPath } from 'node:url'
@@ -39,12 +40,28 @@ export function productionProblems({ url, dbUrl }) {
   return problems
 }
 
+/**
+ * Asked before the migrations: without these the site could not follow them.
+ * @param {{ token?: string, account?: string }} env
+ * @returns {string[]} empty when the site can be published to Cloudflare
+ */
+export function hostingProblems({ token, account }) {
+  const problems = []
+  if (!token) problems.push('CLOUDFLARE_API_TOKEN is missing')
+  if (!account) problems.push('CLOUDFLARE_ACCOUNT_ID is missing')
+  else if (!/^[0-9a-f]{32}$/.test(account)) problems.push('CLOUDFLARE_ACCOUNT_ID must be 32 characters, 0-9 and a-f')
+  return problems
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const problems = productionProblems({ url: process.env.VITE_SUPABASE_URL, dbUrl: process.env.SUPABASE_DB_URL })
+  const problems = [
+    ...productionProblems({ url: process.env.VITE_SUPABASE_URL, dbUrl: process.env.SUPABASE_DB_URL }),
+    ...hostingProblems({ token: process.env.CLOUDFLARE_API_TOKEN, account: process.env.CLOUDFLARE_ACCOUNT_ID }),
+  ]
   for (const problem of problems) console.log(`::error title=Production config::${problem}`)
   if (problems.length) {
     console.log('Set the values in GitHub: Settings > Environments > production (names are listed in README).')
     process.exit(1)
   }
-  console.log('Production config points at the production project.')
+  console.log('Production config is complete and points at the production project.')
 }

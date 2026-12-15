@@ -47,8 +47,9 @@ export async function api(path) {
 }
 
 /**
- * The version.json of the live site: { sha, at, run }. The release and the rollback write it into the build.
- * @returns {Promise<{ status: number, stamp: { sha: string, at: string, run: string } | null }>} status 0: no answer
+ * The version.json of the live site. The release and the rollback write it into the build. The host answers
+ * a missing file with the app's page and status 200, so only the content proves anything.
+ * @returns {Promise<{ sha: string, at: string, run: string } | null>} null when there is no answer or no stamp
  */
 export async function siteStamp() {
   const res = await fetch(`${SITE}/version.json?t=${Date.now()}`, {
@@ -56,7 +57,7 @@ export async function siteStamp() {
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null)
   const stamp = res?.ok ? await res.json().catch(() => null) : null
-  return { status: res?.status ?? 0, stamp: /^[0-9a-f]{40}$/.test(stamp?.sha ?? '') ? stamp : null }
+  return /^[0-9a-f]{40}$/.test(stamp?.sha ?? '') ? stamp : null
 }
 
 /**
@@ -65,15 +66,8 @@ export async function siteStamp() {
  * @returns {Promise<{ sha: string, at: string } | null>} null when unknown
  */
 export async function liveVersion() {
-  const { status, stamp } = await siteStamp()
-  if (stamp) return { sha: stamp.sha, at: stamp.at }
-  // Only a site published before version.json existed has none. No answer at all proves nothing.
-  if (status !== 404) return null
-  for (const d of await api('deployments?environment=github-pages&per_page=20')) {
-    const [latest] = await api(`deployments/${d.id}/statuses?per_page=1`)
-    if (latest?.state === 'success') return { sha: d.sha, at: d.created_at }
-  }
-  return null
+  const stamp = await siteStamp()
+  return stamp && { sha: stamp.sha, at: stamp.at }
 }
 
 /**

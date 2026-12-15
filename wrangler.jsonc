@@ -1,12 +1,12 @@
 // Cloudflare hosting of the STAGING site only (.github/workflows/staging.yml).
-// Production is served by GitHub Pages and does not read this file.
+// Production has its own file: wrangler.production.jsonc.
 {
   "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
   "name": "h8-trainer-staging",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    // Deep links (/workout/…) open the app, like 404.html does on GitHub Pages.
+    // Deep links (/workout/…) open the app.
     "not_found_handling": "single-page-application",
     // Files are served under their exact names. The default redirects /index.html to /, and a
     // redirected copy in the service worker's cache can't be used to open a page.
