@@ -68,7 +68,7 @@ function stagingSite(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  // Served from the root of h8-trainer.com (GitHub Pages custom domain).
+  // Served from the root of h8-trainer.com.
   base: '/',
   plugins: [react(), tailwindcss(), offlineShell(), stagingSite()],
   resolve: {

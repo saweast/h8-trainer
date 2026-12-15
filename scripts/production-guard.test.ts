@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { productionProblems, productionSiteProblems } from './production-guard.mjs'
+import { hostingProblems, productionProblems, productionSiteProblems } from './production-guard.mjs'
 import { PRODUCTION_REF } from './staging-guard.mjs'
 
 const url = `https://${PRODUCTION_REF}.supabase.co`
@@ -48,5 +48,14 @@ describe('productionSiteProblems', () => {
     const [problem] = productionSiteProblems({ url, anonKey: 'sb_secret_x' })
     expect(problem).toContain('publishable')
     expect(problem).not.toContain('sb_secret_x')
+  })
+})
+
+describe('hostingProblems', () => {
+  it('needs the Cloudflare token and a well-formed account id', () => {
+    expect(hostingProblems({ token: 'x', account: '0123456789abcdef'.repeat(2) })).toEqual([])
+    // GitHub passes a name that is not set as an empty string.
+    expect(hostingProblems({ token: '', account: '' })).toEqual(['CLOUDFLARE_API_TOKEN is missing', 'CLOUDFLARE_ACCOUNT_ID is missing'])
+    expect(hostingProblems({ token: 'x', account: 'h8-trainer.com' })).toEqual([expect.stringContaining('CLOUDFLARE_ACCOUNT_ID must be')])
   })
 })

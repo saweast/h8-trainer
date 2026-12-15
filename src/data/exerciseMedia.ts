@@ -46,7 +46,7 @@ export function mediaFor(slug: string | null | undefined): ExerciseMedia | null 
   return (slug && MEDIA[slug]) || null
 }
 
-// Not public/exercises/: that folder would shadow the /exercises route on GitHub Pages.
+// Not public/exercises/: a static host can take that folder for the /exercises route (GitHub Pages did).
 const base = import.meta.env.BASE_URL
 
 export function thumbUrl(slug: string): string {

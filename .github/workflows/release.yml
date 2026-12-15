@@ -23,7 +23,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      deployments: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
     steps:
@@ -47,16 +46,20 @@ jobs:
     needs: plan
     uses: ./.github/workflows/ci.yml
     with:
-      pages: true
+      release: true
     secrets: inherit
 
-  migrations:
+  # One job for the database and the site: every job in this environment asks for its own approval.
+  publish:
     needs: [plan, checks]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     # Settings > Environments > production: the owner is the required reviewer, so the run waits here
-    # until they approve it, and the database password exists only in this environment.
-    environment: production
+    # until they approve it, and the database password and the Cloudflare token exist only in this
+    # environment.
+    environment:
+      name: production
+      url: https://h8-trainer.com
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,38 +74,34 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
           SUPABASE_DB_URL: ${{ secrets.PRODUCTION_DB_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # The build the checks job tested, with the production Supabase project. Fetched before the
+      # migrations, so that a missing one leaves the database as it was.
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
       # Before the site: the new site may need the new schema, while the old one must keep working on it
       # (supabase/CLAUDE.md, backward-compatible migrations).
       - name: Apply new migrations to the production database
         run: npx supabase db push --yes --remote="$SUPABASE_DB_URL"
         env:
           SUPABASE_DB_URL: ${{ secrets.PRODUCTION_DB_URL }}
-
-  site:
-    needs: [plan, migrations]
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      # The build the checks job tested, with the production Supabase project.
-      - id: deployment
-        uses: actions/deploy-pages@v4
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
+      # The same wrangler version as in staging.yml (scripts/hosting.test.ts).
+      - name: Publish the site
+        run: npx --yes wrangler@4.173.1 deploy --config wrangler.production.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
       - name: Wait until the site serves this build
         run: node scripts/release/confirm-live.mjs
         env:
           TAG: ${{ needs.plan.outputs.tag }}
 
   tag:
-    needs: [plan, site]
+    needs: [plan, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

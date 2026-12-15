@@ -28,20 +28,17 @@ describe('versions of the site', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('reads the deployments only for a site without version.json', async () => {
-    const answers = (site: () => Promise<Response>) =>
-      vi.fn((url: string) => {
-        if (url.startsWith('https://h8-trainer.com/')) return site()
-        if (url.includes('/statuses')) return Promise.resolve(Response.json([{ state: url.includes('/2/') ? 'failure' : 'success' }]))
-        return Promise.resolve(Response.json([{ id: 2, sha: C, created_at: 'later' }, { id: 1, sha: B, created_at: 'earlier' }]))
-      })
-    vi.stubGlobal('fetch', answers(() => Promise.resolve(new Response('<!doctype html>', { status: 404 }))))
-    expect(await liveVersion()).toEqual({ sha: B, at: 'earlier' })
-    // After a rollback the deployments name the wrong commit, so a site that is down stays "unknown".
-    vi.stubGlobal('fetch', answers(() => Promise.reject(new TypeError('fetch failed'))))
-    expect(await liveVersion()).toBeNull()
-    vi.stubGlobal('fetch', answers(() => Promise.resolve(new Response('', { status: 503 }))))
-    expect(await liveVersion()).toBeNull()
+  it('says "unknown" for a site that is down or has no version.json', async () => {
+    const answers = [
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => Promise.resolve(new Response('', { status: 503 })),
+      // Cloudflare sends the app's page for a file it does not have.
+      () => Promise.resolve(new Response('<!doctype html>', { status: 200 })),
+    ]
+    for (const answer of answers) {
+      vi.stubGlobal('fetch', vi.fn(answer))
+      expect(await liveVersion()).toBeNull()
+    }
   })
 
   it('knows the database stays ahead of a rolled back site', () => {
@@ -56,16 +53,16 @@ describe('versions of the site', () => {
 })
 
 describe('waiting for the site', () => {
-  const stamp = (run: string) => ({ status: 200, stamp: { sha: A, at: '', run } })
+  const stamp = (run: string) => ({ sha: A, at: '', run })
 
   it('ends when the site serves the build of this run', async () => {
-    const read = vi.fn().mockResolvedValueOnce(stamp('1')).mockResolvedValueOnce({ status: 0, stamp: null }).mockResolvedValue(stamp('2'))
+    const read = vi.fn().mockResolvedValueOnce(stamp('1')).mockResolvedValueOnce(null).mockResolvedValue(stamp('2'))
     expect(await waitForRun('2', { read, tries: 5, pauseMs: 0 })).toMatchObject({ sha: A })
     expect(read).toHaveBeenCalledTimes(3)
   })
 
   it('does not take the same version from another run, or no answer, for success', async () => {
     expect(await waitForRun('2', { read: async () => stamp('1'), tries: 3, pauseMs: 0 })).toBeNull()
-    expect(await waitForRun('', { read: async () => ({ status: 0, stamp: null }), tries: 2, pauseMs: 0 })).toBeNull()
+    expect(await waitForRun('', { read: async () => null, tries: 2, pauseMs: 0 })).toBeNull()
   })
 })

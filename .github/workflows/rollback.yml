@@ -26,9 +26,6 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      deployments: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       sha: ${{ steps.plan.outputs.sha }}
@@ -85,40 +82,42 @@ jobs:
         run: printf '{"sha":"%s","at":"%s","run":"%s"}\n' "$SHA" "$(date -u +%FT%TZ)" "$GITHUB_RUN_ID" > dist/version.json
         env:
           SHA: ${{ needs.plan.outputs.sha }}
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
+          name: site
           path: dist
+          if-no-files-found: error
+          # As long as a run may wait for the owner's approval.
+          retention-days: 30
 
   # Waits for the owner, like a release does (Settings > Environments > production). After the build, so the
   # site changes within a minute of the approval.
-  approve:
+  site:
     needs: [plan, build]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    environment: production
-    steps:
-      - run: echo "Approved, publishing $TAG."
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-
-  site:
-    needs: [plan, approve]
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
+    timeout-minutes: 20
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: production
+      url: https://h8-trainer.com
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # Today's main, not the old version: its wrangler.production.jsonc says where the site is published,
+      # and releases made for GitHub Pages have none.
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - name: Publish the site
+        run: npx --yes wrangler@4.173.1 deploy --config wrangler.production.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
       - name: Wait until the site serves this version
         run: node scripts/release/confirm-live.mjs
         env:

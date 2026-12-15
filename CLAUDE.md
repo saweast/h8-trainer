@@ -1,7 +1,7 @@
 # h8-trainer
 
 Workout logging PWA for athletes and their trainers, plus an admin area. Prod: https://h8-trainer.com
-(GitHub Pages, released by hand from `main` with the Release workflow, after the owner approves it). Staging: https://staging.h8-trainer.com (Cloudflare, its own Supabase
+(Cloudflare, released by hand from `main` with the Release workflow, after the owner approves it). Staging: https://staging.h8-trainer.com (Cloudflare, its own Supabase
 project with made-up data). The browser talks to Supabase Postgres directly, so **RLS is the
 whole backend**. UI language: Ukrainian by default, English, and Russian (offered only on devices that
 list Russian). `README.md` (Ukrainian) holds the domain notes per feature: read the matching section
@@ -20,7 +20,7 @@ dnd-kit. Tests: Vitest (jsdom) + PGlite for the database, Playwright smoke tests
 | `npm run typecheck` | `tsc -b` (app, vite config, scripts and DB tests) |
 | `npm test` | all Vitest suites, including `supabase/tests/db.test.ts` (every migration in PGlite) |
 | `npm run test:e2e` | Playwright smoke tests in `e2e/` at 375 × 812 in demo mode (starts its own dev server on port 5176; first run locally: `npx playwright install chromium`) |
-| `npm run build` | typecheck + Vite build + `404.html` copy + `dist/sw.js` |
+| `npm run build` | typecheck + Vite build + `dist/sw.js` |
 | `npm run build:staging` | the staging site (`vite --mode staging`); fails without staging keys or with production ones |
 | `npm run gen:seed` | regenerate the catalog seed migration from `src/data/exercise-catalog.json` |
 | `npm run media -- --only=<slug>` | download and convert exercise photos |
@@ -79,9 +79,10 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
   the user's OK.
 - **Releases** (`.github/workflows/release.yml`): pushes to `main` never reach production. The owner starts
   Actions → Release and approves it in the `production` environment; it then runs the CI checks, the
-  migrations (`PRODUCTION_DB_URL`, checked by `scripts/production-guard.mjs`), the site and a `vYYYY.MM.DD`
-  tag. Never run `supabase db push` against production from here. Backups (`npm run backup`) stay on the
-  owner's computer: never in CI or as an artifact (the repository is public).
+  migrations (`PRODUCTION_DB_URL`, checked by `scripts/production-guard.mjs`), the site on Cloudflare
+  (`wrangler.production.jsonc`) and a `vYYYY.MM.DD` tag. Never run `supabase db push` against production or
+  `wrangler deploy` with that file from here. Backups (`npm run backup`) stay on the owner's computer: never in
+  CI or as an artifact (the repository is public).
 - **Rollback** (`.github/workflows/rollback.yml`, started and approved by the owner): builds an earlier release
   tag again and publishes only the site, so the previous version must work with the newer database and with
   data the newer version cached on phones. `version.json` on the site, written by both workflows, is the only
@@ -107,7 +108,8 @@ Before every commit: `npm run lint && npm run typecheck && npm test && npm run b
 - Feature flags in `src/lib/features.ts`: `isStaging` shows a feature on staging only, `true` also to clients with the
   next release (achievements and leaderboards are currently staging only).
 - `index.html` keeps static links to `/terms.html` and `/privacy.html` (Google OAuth brand check reads them).
-- `base` is `/` (custom domain); `build` copies `index.html` to `404.html` for deep links on Pages.
+- `base` is `/` (custom domain). **A missing file is not a 404:** Cloudflare answers it with `index.html` and status
+  200 (deep links need that), so check the content type before caching a response (`sw/service-worker.js`).
 - i18n: every key in all three locales. uk/ru plurals `_one/_few/_many/_other`, en `_one/_other`. The Russian
   file must not contain Ukrainian letters. A Stop hook checks key parity.
 
