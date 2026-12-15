@@ -3,7 +3,7 @@
  * plugin in vite.config.ts, which fills in VERSION and PRECACHE (every file of this build).
  *
  * - Pages: the cached index.html at once, so the app opens without network (the router takes it
- *   from there; GitHub Pages serves 404.html for deep links, which is the same file).
+ *   from there; the server answers a deep link with the same file).
  * - Built files (/assets/*, hashed): from the cache. The previous build's cache is kept too, so
  *   a screen still open on the old version can load its lazy parts after an update.
  * - Exercise photos: cached as they are viewed.
@@ -22,9 +22,11 @@ const KEEP_SHELLS = 2
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      // Everything is downloaded and checked before the first write: a failed install leaves the saved app
+      // as it was, and the browser tries again at a later launch.
+      const files = await Promise.all(PRECACHE.map(download))
       const cache = await caches.open(SHELL)
-      // `cache: 'reload'`: straight from the server, never from a stale HTTP cache.
-      await cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))
+      await Promise.all(files.map((file, i) => cache.put(PRECACHE[i], file)))
       await self.skipWaiting()
     })(),
   )
@@ -75,8 +77,24 @@ async function fromCache(path) {
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName)
   const hit = await cache.match(request)
-  if (hit) return hit
+  // Also checked on the way out: a page saved as a photo by an earlier version is fetched again.
+  if (hit && !isPage(hit)) return hit
   const response = await fetch(request)
-  if (response.ok) void cache.put(request, response.clone())
+  if (response.ok && !isPage(response)) void cache.put(request, response.clone())
   return response
+}
+
+async function download(url) {
+  // `cache: 'reload'`: straight from the server, never from a stale HTTP cache.
+  const response = await fetch(new Request(url, { cache: 'reload' }))
+  if (!response.ok || (isPage(response) && !url.endsWith('.html'))) throw new Error(`offline shell: no ${url}`)
+  return new Response(await response.blob(), { headers: response.headers })
+}
+
+/**
+ * Cloudflare answers a missing file with index.html and status 200 (a deep link needs that), so a script
+ * or a photo that is not there, for example while a release is being published, looks like a success.
+ */
+function isPage(response) {
+  return (response.headers.get('content-type') ?? '').startsWith('text/html')
 }
