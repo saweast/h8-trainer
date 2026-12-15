@@ -188,7 +188,7 @@ export function LeaderboardPage() {
 
       {data?.rows.length ? (
         <section className="flex flex-col gap-2">
-          <ol className="divide-y rounded-2xl border bg-card">
+          <ol className="divide-y overflow-hidden rounded-2xl border bg-card">
             {data.rows.map((row, i) => (
               <li key={`${row.place}-${i}`}>
                 {/* the caller's own row below the top */}
