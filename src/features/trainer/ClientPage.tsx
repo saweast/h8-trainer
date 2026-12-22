@@ -43,7 +43,7 @@ import { useMode } from '@/features/mode/modeContext'
 import { ClientNotes } from '@/features/notes/ClientNotes'
 import { ClientPlanSection } from '@/features/plans/ClientPlanSection'
 import { useIsMine, usePrograms, useTemplates } from '@/features/templates/api'
-import { useActiveWorkout, useExerciseRecords, useRecentWorkouts } from '@/features/workout/api'
+import { useActiveWorkout, useExerciseRecords, useRecentWorkouts, type WorkoutSummary } from '@/features/workout/api'
 import { ResumeCard } from '@/features/workout/HomeWorkouts'
 import { StartWorkoutDrawer } from '@/features/workout/StartWorkoutDrawer'
 import { WorkoutList } from '@/features/workout/WorkoutList'
@@ -57,6 +57,8 @@ import { cn } from '@/lib/utils'
 import { useAssignments, useAthlete, useLinkRequest, useRemoveClient, useRenameAthlete, useToggleAssignment, useTrainerClients } from './api'
 import { InviteLink } from './InviteLink'
 import { MergeClient } from './MergeClient'
+
+const HISTORY_COLLAPSED = 5
 
 type Sheet = 'rename' | 'invite' | 'merge' | 'remove' | null
 
@@ -176,30 +178,6 @@ export function ClientPage() {
           {t('membership.add')}
         </Button>
       ) : null}
-      <MembershipCard
-        kind="gym"
-        current={gym}
-        today={today}
-        onClick={() => setMembershipTarget(gym ? { mode: 'edit', membership: gym.membership } : { mode: 'new', kind: 'gym' })}
-      />
-
-      {last ? (
-        <Link to={`/workout/${last.id}`} className="rounded-2xl border bg-card p-3 transition-colors hover:bg-secondary/50">
-          <span className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{t('trainer.lastSession')}</span>
-            <span className="tabular">
-              {format(new Date(last.startedAt), 'd MMM', { locale: dateLocale(lang) })}
-              {last.finishedAt ? ` · ${t('workout.minutes', { count: minutesBetween(last.startedAt, last.finishedAt, last.pausedS) })}` : ''}
-            </span>
-          </span>
-          <span className="mt-1 flex items-center justify-between gap-2">
-            <span className="truncate text-[15px] font-medium">{last.title || t('recent.untitled')}</span>
-            <span className="tabular shrink-0 text-sm text-muted-foreground">
-              {formatVolume(last.volumeKg, lang)} {kg}
-            </span>
-          </span>
-        </Link>
-      ) : null}
 
       {active ? (
         // A session already running for this client (e.g. after the tab was closed): go back to it.
@@ -222,6 +200,24 @@ export function ClientPage() {
         </div>
       )}
 
+      {last ? (
+        <Link to={`/workout/${last.id}`} className="rounded-2xl border bg-card p-3 transition-colors hover:bg-secondary/50">
+          <span className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{t('trainer.lastSession')}</span>
+            <span className="tabular">
+              {format(new Date(last.startedAt), 'd MMM', { locale: dateLocale(lang) })}
+              {last.finishedAt ? ` · ${t('workout.minutes', { count: minutesBetween(last.startedAt, last.finishedAt, last.pausedS) })}` : ''}
+            </span>
+          </span>
+          <span className="mt-1 flex items-center justify-between gap-2">
+            <span className="truncate text-[15px] font-medium">{last.title || t('recent.untitled')}</span>
+            <span className="tabular shrink-0 text-sm text-muted-foreground">
+              {formatVolume(last.volumeKg, lang)} {kg}
+            </span>
+          </span>
+        </Link>
+      ) : null}
+
       <Tabs defaultValue="history">
         <TabsList className="w-full">
           <TabsTrigger value="history">{t('trainer.tabHistory')}</TabsTrigger>
@@ -230,7 +226,7 @@ export function ClientPage() {
           <TabsTrigger value="body">{t('trainer.tabBody')}</TabsTrigger>
         </TabsList>
         <TabsContent value="history" className="mt-3">
-          {recent?.length ? <WorkoutList workouts={recent} /> : <p className="py-6 text-center text-sm text-muted-foreground">{t('trainer.noWorkouts')}</p>}
+          {recent?.length ? <ClientHistory workouts={recent} /> : <p className="py-6 text-center text-sm text-muted-foreground">{t('trainer.noWorkouts')}</p>}
         </TabsContent>
         <TabsContent value="progress" className="mt-3 flex flex-col gap-3">
           {features.achievements ? <AchievementsCard athleteId={athleteId} forClient /> : null}
@@ -253,6 +249,13 @@ export function ClientPage() {
         </TabsContent>
       </Tabs>
 
+      <MembershipCard
+        kind="gym"
+        current={gym}
+        today={today}
+        onClick={() => setMembershipTarget(gym ? { mode: 'edit', membership: gym.membership } : { mode: 'new', kind: 'gym' })}
+      />
+
       <MembershipDrawer
         athleteId={athleteId}
         target={membershipTarget}
@@ -266,6 +269,23 @@ export function ClientPage() {
         name={athlete.displayName}
         hasAccount={hasAccount || Boolean(client?.hasAccount)}
       />
+    </div>
+  )
+}
+
+/** Starts short, so the gym membership under the tabs stays within reach. */
+function ClientHistory({ workouts }: { workouts: WorkoutSummary[] }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const hidden = workouts.length - HISTORY_COLLAPSED
+  return (
+    <div className="flex flex-col gap-2">
+      <WorkoutList workouts={expanded ? workouts : workouts.slice(0, HISTORY_COLLAPSED)} />
+      {hidden > 0 ? (
+        <Button variant="ghost" size="touch" aria-expanded={expanded} className="text-muted-foreground" onClick={() => setExpanded(!expanded)}>
+          {expanded ? t('trainer.showLessWorkouts') : t('trainer.showMoreWorkouts', { count: hidden })}
+        </Button>
+      ) : null}
     </div>
   )
 }
