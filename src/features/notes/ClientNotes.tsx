@@ -15,7 +15,7 @@ import { currentLanguage, LANGUAGES } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useClientNotes, useDeleteClientNote, useSaveClientNote, type ClientNote, type NoteDraft, type NoteKind } from './api'
 
-const COLLAPSED = 3
+const COLLAPSED = 2
 
 /** The trainer's private notes on the client page: wishes, what to avoid, what they like. */
 export function ClientNotes({ athleteId }: { athleteId: string }) {
@@ -33,46 +33,45 @@ export function ClientNotes({ athleteId }: { athleteId: string }) {
 
   return (
     <section className="rounded-2xl border bg-card">
-      <div className="flex items-center gap-2 py-1 pr-1 pl-4">
-        <h2 className="flex-1 text-[15px] font-medium">{t('notes.title')}</h2>
-        <Button variant="ghost" size="icon-touch" aria-label={t('notes.add')} onClick={() => setEditing('new')}>
-          <Plus />
-        </Button>
-      </div>
-      {isPending ? (
-        <Skeleton className="mx-4 mb-3 h-10 rounded-xl" />
-      ) : sorted.length === 0 ? (
+      {!isPending && sorted.length === 0 ? (
         <button
           type="button"
+          aria-label={`${t('notes.title')}: ${t('notes.add')}`}
           onClick={() => setEditing('new')}
-          className="w-full px-4 pb-3 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="flex h-11 w-full items-center gap-2 rounded-2xl pr-3.5 pl-4 text-left transition-colors hover:bg-secondary/50"
         >
-          {t('notes.empty')}
+          <span className="flex-1 text-[15px] font-medium">{t('notes.title')}</span>
+          <Plus className="size-5" aria-hidden />
         </button>
       ) : (
         <>
-          <ul className="divide-y border-t">
-            {shown.map((n) => (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  onClick={() => setEditing(n)}
-                  className="flex w-full items-start gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-secondary/50"
-                >
-                  <NoteIcon kind={n.kind} className="mt-0.5" />
-                  <span className="min-w-0 flex-1">
-                    <NoteTarget note={n} />
-                    {n.body ? <span className="line-clamp-3 text-sm whitespace-pre-line">{n.body}</span> : null}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {/* the button is taller than the row, so it stays easy to hit without making the row higher */}
+          <div className="flex h-10 items-center gap-2 pr-0.5 pl-4">
+            <h2 className="flex-1 text-[15px] font-medium">
+              {t('notes.title')}
+              {sorted.length ? <span className="tabular font-normal text-muted-foreground"> · {sorted.length}</span> : null}
+            </h2>
+            <Button variant="ghost" size="icon-touch" aria-label={t('notes.add')} onClick={() => setEditing('new')}>
+              <Plus />
+            </Button>
+          </div>
+          {isPending ? (
+            <Skeleton className="mx-4 mb-3 h-6 rounded-lg" />
+          ) : (
+            <ul className="pb-1.5">
+              {shown.map((n) => (
+                <li key={n.id}>
+                  <NoteRow note={n} expanded={expanded} onClick={() => setEditing(n)} />
+                </li>
+              ))}
+            </ul>
+          )}
           {sorted.length > COLLAPSED ? (
             <button
               type="button"
+              aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
-              className="w-full border-t px-4 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+              className="-mt-1.5 min-h-10 w-full rounded-b-2xl px-4 pb-1 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               {expanded ? t('notes.showLess') : t('notes.showAll', { count: sorted.length })}
             </button>
@@ -84,30 +83,59 @@ export function ClientNotes({ athleteId }: { athleteId: string }) {
   )
 }
 
+/** One line per note while collapsed: the icon says avoid / prefer, a tap opens the whole note. */
+function NoteRow({ note, expanded, onClick }: { note: ClientNote; expanded: boolean; onClick: () => void }) {
+  const { t } = useTranslation()
+  const target = useNoteTargetName(note)
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-9 w-full items-start gap-2.5 px-4 py-2 text-left text-sm transition-colors hover:bg-secondary/50"
+    >
+      <NoteIcon kind={note.kind} className="mt-0.5" />
+      <span className={cn('min-w-0 flex-1', expanded ? 'line-clamp-3 whitespace-pre-line' : 'truncate')}>
+        {note.kind === 'note' ? null : <span className="sr-only">{t(`notes.kind.${note.kind}`)}: </span>}
+        {target ? <span className={cn('font-medium', KIND_TEXT[note.kind])}>{target}</span> : null}
+        {target && note.body ? ' · ' : null}
+        {note.body}
+      </span>
+    </button>
+  )
+}
+
+const KIND_TEXT: Record<NoteKind, string> = {
+  avoid: 'text-danger-text',
+  prefer: 'text-lime-text',
+  note: 'text-muted-foreground',
+}
+
 export function NoteIcon({ kind, className }: { kind: NoteKind; className?: string }) {
   const Icon = kind === 'avoid' ? Ban : kind === 'prefer' ? Heart : StickyNote
   return (
     <Icon
       aria-hidden
-      className={cn(
-        'size-4 shrink-0',
-        kind === 'avoid' ? 'text-danger-text' : kind === 'prefer' ? 'text-lime-text' : 'text-muted-foreground',
-        className,
-      )}
+      className={cn('size-4 shrink-0', KIND_TEXT[kind], className)}
     />
   )
+}
+
+/** The exercise or muscle group a note is about; null for a plain note or one about nothing in particular. */
+function useNoteTargetName(note: ClientNote): string | null {
+  const { t } = useTranslation()
+  const { map: exercises } = useExerciseMap()
+  if (note.kind === 'note') return null
+  const exercise = note.exerciseId ? exercises.get(note.exerciseId) : undefined
+  return exercise ? exerciseName(exercise, currentLanguage()) : note.muscle ? t(`muscle.${note.muscle}`) : null
 }
 
 /** "Avoid · Bench press" — the kind and what it is about, when it's about something. */
 export function NoteTarget({ note }: { note: ClientNote }) {
   const { t } = useTranslation()
-  const lang = currentLanguage()
-  const { map: exercises } = useExerciseMap()
+  const target = useNoteTargetName(note)
   if (note.kind === 'note') return null
-  const exercise = note.exerciseId ? exercises.get(note.exerciseId) : undefined
-  const target = exercise ? exerciseName(exercise, lang) : note.muscle ? t(`muscle.${note.muscle}`) : null
   return (
-    <span className={cn('block text-xs font-medium', note.kind === 'avoid' ? 'text-danger-text' : 'text-lime-text')}>
+    <span className={cn('block text-xs font-medium', KIND_TEXT[note.kind])}>
       {t(`notes.kind.${note.kind}`)}
       {target ? ` · ${target}` : ''}
     </span>
